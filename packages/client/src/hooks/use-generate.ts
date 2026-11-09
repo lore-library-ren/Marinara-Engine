@@ -2062,6 +2062,10 @@ export function useGenerate() {
                 agents: "Running agents...",
                 knowledge_retrieval: "Retrieving knowledge...",
                 generating: "Generating...",
+                team_lore: translate("ui.chat.generationPhase.teamLore"),
+                team_writing: translate("ui.chat.generationPhase.teamWriting"),
+                team_review: translate("ui.chat.generationPhase.teamReview"),
+                team_revising: translate("ui.chat.generationPhase.teamRevising"),
               };
               const label = phase ? (labels[phase] ?? null) : null;
               if (label) {

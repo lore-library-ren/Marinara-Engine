@@ -758,6 +758,7 @@ import {
 } from "../services/generation/generation-parameters.js";
 import { clampGenerationMaxOutputTokens } from "../services/generation/output-token-limits.js";
 import { createLLMProvider } from "../services/llm/provider-registry.js";
+import { isTeamTurnEnabled, teamOrProviderStream } from "../services/team-turn/index.js";
 import { withConnectionFallbackProvider } from "../services/llm/connection-fallback-provider.js";
 import {
   fitMessagesForModelAccess,
@@ -8603,7 +8604,42 @@ export async function generateRoutes(app: FastifyInstance, options: GenerateRout
             finishReason = undefined;
             rememberMainPromptPreviewForAgents(narratorMessages);
             logPromptSentToModel(narratorMessages);
-            const gen = provider.chat(narratorMessages, textChatOptions);
+            const gen = teamOrProviderStream(
+              {
+                enabled:
+                  isTeamTurnEnabled(chatMeta) &&
+                  chatMode === "roleplay" &&
+                  !input.continueMessageId &&
+                  !input.impersonate &&
+                  !gameToolConnection,
+                chatId: input.chatId,
+                chatMode,
+                chatMeta,
+                characterIds,
+                personaId,
+                characterName: charInfo.find((c) => c.id === targetCharId)?.name ?? charInfo[0]?.name ?? "Character",
+                personaName,
+                assistantPrefill: tailMessages.assistantPrefillInjected === true,
+                captureFrom: () =>
+                  createLLMProvider(
+                    conn.provider,
+                    baseUrl,
+                    conn.apiKey,
+                    conn.maxContext,
+                    conn.openrouterProvider,
+                    conn.maxTokensOverride,
+                    conn.claudeFastMode === "true",
+                    conn.treatAsLocalEndpoint === "true",
+                    conn.defaultParameters,
+                  ),
+                lorebooks: lorebooksStore,
+                signal: generationSignal,
+                onPhase: (phase) => sendSseEvent(reply, { type: "progress", data: { phase } }),
+              },
+              () => provider.chat(narratorMessages, textChatOptions),
+              narratorMessages,
+              textChatOptions,
+            );
             try {
               let result = await withLlmRequestTimeout(chatGenerationTimeoutMs, () => gen.next());
               await recordAcceptedLongTermMemoryPrompt(narratorMessages);

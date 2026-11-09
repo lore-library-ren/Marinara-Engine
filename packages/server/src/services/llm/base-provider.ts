@@ -34,6 +34,42 @@ export function withLlmRequestTimeout<T>(timeoutMs: number, operation: () => Pro
   return llmRequestTimeout.run(timeoutMs, operation);
 }
 
+/** A provider request as the provider built it: endpoint, headers and parsed body. */
+export interface CapturedLlmRequest {
+  url: string;
+  headers: Record<string, string>;
+  body: unknown;
+}
+
+/** Thrown in place of sending when a request is being captured. */
+export class LlmRequestCapturedError extends Error {
+  constructor() {
+    super("LLM request captured instead of sent");
+    this.name = "LlmRequestCapturedError";
+  }
+}
+
+const llmRequestCapture = new AsyncLocalStorage<{ request?: CapturedLlmRequest }>();
+
+/**
+ * Run a provider call that builds its request but never sends it. The first request is
+ * recorded and every request fails with LlmRequestCapturedError. The custom team turn uses
+ * this to hand another engine exactly the settings this provider would have sent.
+ */
+export async function captureLlmRequest(operation: () => Promise<unknown>): Promise<CapturedLlmRequest | undefined> {
+  const store: { request?: CapturedLlmRequest } = {};
+  await llmRequestCapture.run(store, operation).catch(() => undefined);
+  return store.request;
+}
+
+function capturedHeaders(headers: RequestInit["headers"]): Record<string, string> {
+  const out: Record<string, string> = {};
+  new Headers(headers ?? {}).forEach((value, key) => {
+    out[key] = value;
+  });
+  return out;
+}
+
 /**
  * Drop-in replacement for `fetch()` that uses a custom undici dispatcher
  * with provider-oriented timeout settings. Use this for all outgoing LLM requests.
@@ -42,6 +78,21 @@ export function llmFetch(
   url: string | URL,
   init?: RequestInit & Pick<SafeFetchOptions, "agentOptions" | "bufferResponse" | "decodeCompressedResponse">,
 ): Promise<Response> {
+  const capture = llmRequestCapture.getStore();
+  if (capture) {
+    if (!capture.request) {
+      let body: unknown = init?.body;
+      if (typeof body === "string") {
+        try {
+          body = JSON.parse(body);
+        } catch {
+          /* keep the raw string */
+        }
+      }
+      capture.request = { url: String(url), headers: capturedHeaders(init?.headers), body };
+    }
+    return Promise.reject(new LlmRequestCapturedError());
+  }
   const bufferResponse = init?.bufferResponse ?? false;
   const requestTimeoutMs = llmRequestTimeout.getStore();
   return safeFetch(url, {

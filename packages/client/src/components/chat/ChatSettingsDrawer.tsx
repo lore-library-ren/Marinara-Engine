@@ -9890,6 +9890,54 @@ export function ChatSettingsDrawer({
             </Section>
           )}
 
+          {/* Agent team — roleplay only: a lore agent, narrator and reviewer write the reply. */}
+          {isRoleplayMode && import.meta.env.VITE_MARINARA_LITE !== "true" && (
+            <Section
+              id="roleplay-team-turn"
+              style={{ order: CHAT_SETTINGS_ORDER.memoryRecall }}
+              label={localizeUi("ui.chat.chatsettingsdrawer.teamTurn")}
+              icon={<Users size="0.875rem" />}
+              help={localizeUi("ui.chat.chatsettingsdrawer.teamTurnHelp")}
+            >
+              <div className="space-y-2">
+                {[
+                  {
+                    key: "teamTurn",
+                    checked: metadata.teamTurn === true,
+                    label: "ui.chat.chatsettingsdrawer.teamTurnEnable",
+                    description: "ui.chat.chatsettingsdrawer.teamTurnEnableDescription",
+                  },
+                  ...(metadata.teamTurn === true
+                    ? [
+                        {
+                          key: "teamTurnReview",
+                          checked: metadata.teamTurnReview !== false,
+                          label: "ui.chat.chatsettingsdrawer.teamTurnReview",
+                          description: "ui.chat.chatsettingsdrawer.teamTurnReviewDescription",
+                        },
+                      ]
+                    : []),
+                ].map((item) => (
+                  <SettingsSwitch
+                    key={item.key}
+                    label={localizeUi(item.label)}
+                    description={localizeUi(item.description)}
+                    checked={item.checked}
+                    onChange={(value) => updateMeta.mutate({ id: chat.id, [item.key]: value })}
+                    labelPosition="start"
+                    className={cn(
+                      "justify-between rounded-md px-3 py-2.5 text-left",
+                      item.checked
+                        ? "bg-[var(--primary)]/10 ring-1 ring-[var(--primary)]/30"
+                        : "bg-[var(--secondary)] hover:bg-[var(--accent)]",
+                    )}
+                    labelClassName="text-[0.6875rem] font-medium"
+                  />
+                ))}
+              </div>
+            </Section>
+          )}
+
           <div style={{ order: CHAT_SETTINGS_ORDER.translation }}>
             <TranslationSection
               chatId={chat.id}
