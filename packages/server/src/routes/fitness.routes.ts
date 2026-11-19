@@ -6,7 +6,13 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { createChatsStorage } from "../services/storage/chats.storage.js";
 import { FitnessLedgerError, fitnessLedger } from "../services/fitness/fitness-ledger-client.js";
-import { readFitnessState, setFitnessEnabled, syncFitnessProjection } from "../services/fitness/fitness.service.js";
+import {
+  readFitnessState,
+  setFitnessEnabled,
+  syncFitnessProjection,
+  takeSecondChance,
+  acceptRestoredLedger,
+} from "../services/fitness/fitness.service.js";
 
 const CATEGORIES = ["moved", "strength", "mobility", "meal", "hydration", "rest"] as const;
 
@@ -32,6 +38,10 @@ const spendSchema = z
     purpose: z.string().min(1).max(200),
     detail: z.string().max(1000).optional(),
   })
+  .strict();
+
+const secondChanceSchema = z
+  .object({ messageId: z.string().min(1).max(200), idempotencyKey: z.string().min(8).max(200) })
   .strict();
 
 const MANUAL_KIND: Record<(typeof CATEGORIES)[number], string> = {
@@ -75,6 +85,9 @@ export async function fitnessRoutes(app: FastifyInstance) {
       lastSyncAt: state.lastSyncAt,
       lastSyncError: state.lastSyncError,
       lockedTurns: Object.keys(state.turns).length,
+      lockedUserMessageIds: Object.keys(state.turns),
+      secondChanceMessageIds: Object.keys(state.secondChances),
+      reconciliation: state.reconciliation,
       ledger,
     };
   }
@@ -100,6 +113,17 @@ export async function fitnessRoutes(app: FastifyInstance) {
   app.post<{ Params: { chatId: string } }>("/chats/:chatId/acknowledge", async (req) => {
     const { grantIds } = acknowledgeSchema.parse(req.body);
     return fitnessLedger.acknowledge(req.params.chatId, grantIds, "seen in the Game Mode fitness panel");
+  });
+
+  app.post<{ Params: { chatId: string } }>("/chats/:chatId/second-chance", async (req) => {
+    const { messageId, idempotencyKey } = secondChanceSchema.parse(req.body);
+    return takeSecondChance(app.db, req.params.chatId, messageId, idempotencyKey);
+  });
+
+  app.post<{ Params: { chatId: string } }>("/chats/:chatId/accept-restored-ledger", async (req, reply) => {
+    const synced = await acceptRestoredLedger(app.db, req.params.chatId);
+    if (!synced) return reply.status(404).send({ error: "Chat not found" });
+    return chatView(req.params.chatId);
   });
 
   app.post("/log", async (req) => {

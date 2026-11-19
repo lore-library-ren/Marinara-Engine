@@ -17,6 +17,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
+  Lock,
   Dumbbell,
   AlertTriangle,
   MessageCircle,
@@ -420,6 +421,8 @@ interface GameNarrationProps {
   onOpenInventory?: () => void;
   /** Open the fitness panel (Lore fitness RPG) */
   onOpenFitness?: () => void;
+  /** Replies whose fitness results are locked (Lore fitness RPG) */
+  fitnessLockedMessageIds?: ReadonlySet<string>;
   /** Number of items in inventory (for badge) */
   inventoryCount?: number;
   /** Ask the parent to manually start/generate combat for the current turn. */
@@ -1149,6 +1152,7 @@ export function GameNarration({
   skillCheckSlot,
   onOpenInventory,
   onOpenFitness,
+  fitnessLockedMessageIds,
   inventoryCount,
   onRequestCombatStart,
   combatStarting,
@@ -4287,6 +4291,17 @@ export function GameNarration({
       <GitBranch size={11} />
     </button>
   ) : null;
+  const activeLockBadge =
+    activeSourceMessageId && fitnessLockedMessageIds?.has(activeSourceMessageId) ? (
+      <span
+        className={cn(ACTIVE_SEGMENT_ACTION_BTN, "text-amber-300/80")}
+        title={localizeUi("ui.game.gamenarration.fitnessLocked")}
+        aria-label={localizeUi("ui.game.gamenarration.fitnessLocked")}
+        role="img"
+      >
+        <Lock size={11} />
+      </span>
+    ) : null;
   const activeCopyButton =
     editingContent === null && activeCopyKey ? (
       <button
@@ -4352,7 +4367,12 @@ export function GameNarration({
       </button>
     ) : null;
   const activeSegmentActionButtons =
-    activeSaveButton || activeBranchButton || activeCopyButton || activeTranslateButton || activeEditButton ? (
+    activeSaveButton ||
+    activeLockBadge ||
+    activeBranchButton ||
+    activeCopyButton ||
+    activeTranslateButton ||
+    activeEditButton ? (
       <div
         onPointerDown={(event) => event.stopPropagation()}
         onPointerUp={(event) => event.stopPropagation()}
@@ -4360,6 +4380,7 @@ export function GameNarration({
       >
         {activeSaveButton ?? (
           <>
+            {activeLockBadge}
             {activeBranchButton}
             {activeCopyButton}
             {activeTranslateButton}

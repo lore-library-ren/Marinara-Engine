@@ -10,10 +10,12 @@ import { cn } from "../../lib/utils";
 import {
   type FitnessCategory,
   type FitnessResource,
+  useFitnessAcceptRestoredLedger,
   useFitnessAcknowledge,
   useFitnessChat,
   useFitnessEnable,
   useFitnessLog,
+  useFitnessSecondChance,
   useFitnessSpend,
   useFitnessSync,
 } from "../../hooks/use-fitness";
@@ -22,6 +24,10 @@ interface Props {
   chatId: string;
   open: boolean;
   onClose: () => void;
+  /** The latest Game Master reply, the only turn a second chance can change. */
+  getLatestTurnId: () => string | null;
+  /** Regenerate the latest turn (the game's own retry). */
+  onRetryTurn: () => void;
 }
 
 const CATEGORIES: FitnessCategory[] = ["moved", "strength", "mobility", "meal", "hydration", "rest"];
@@ -38,7 +44,7 @@ const SECTION_TITLE = "mb-2 text-[0.65rem] font-semibold uppercase tracking-wide
 const BUTTON =
   "rounded border border-white/15 bg-white/5 px-2 py-1 text-xs text-white/80 transition-colors hover:bg-white/10 disabled:opacity-40 active:scale-95";
 
-export function GameFitnessPanel({ chatId, open, onClose }: Props) {
+export function GameFitnessPanel({ chatId, open, onClose, getLatestTurnId, onRetryTurn }: Props) {
   const { t: localizeUi } = useUiTranslation();
   const view = useFitnessChat(chatId, open);
   const enable = useFitnessEnable(chatId);
@@ -46,6 +52,8 @@ export function GameFitnessPanel({ chatId, open, onClose }: Props) {
   const acknowledge = useFitnessAcknowledge(chatId);
   const log = useFitnessLog(chatId);
   const spend = useFitnessSpend(chatId);
+  const secondChance = useFitnessSecondChance(chatId);
+  const acceptRestored = useFitnessAcceptRestoredLedger(chatId);
 
   const data = view.data;
   const character = data?.character ?? null;
@@ -116,6 +124,19 @@ export function GameFitnessPanel({ chatId, open, onClose }: Props) {
             </div>
           )}
 
+          {data?.reconciliation && (
+            <div className={cn(SECTION, "space-y-2 text-xs text-amber-300/90")}>
+              <p>{localizeUi("ui.game.gamefitnesspanel.ledgerBehind")}</p>
+              <button
+                className={BUTTON}
+                disabled={acceptRestored.isPending}
+                onClick={() => acceptRestored.mutate(undefined, { onError: fail })}
+              >
+                {localizeUi("ui.game.gamefitnesspanel.acceptRestored")}
+              </button>
+            </div>
+          )}
+
           {data && !data.enabled && (
             <div className={cn(SECTION, "space-y-3 text-xs text-white/70")}>
               <p>{localizeUi("ui.game.gamefitnesspanel.intro")}</p>
@@ -156,6 +177,32 @@ export function GameFitnessPanel({ chatId, open, onClose }: Props) {
               {!data.playerCard && (
                 <p className="mt-2 text-[0.7rem] text-white/40">{localizeUi("ui.game.gamefitnesspanel.noCard")}</p>
               )}
+            </div>
+          )}
+
+          {data?.enabled && character && (
+            <div className={SECTION}>
+              <div className={SECTION_TITLE}>{localizeUi("ui.game.gamefitnesspanel.secondChance")}</div>
+              <p className="mb-2 text-[0.7rem] text-white/50">
+                {localizeUi("ui.game.gamefitnesspanel.secondChanceHelp")}
+              </p>
+              <button
+                className={BUTTON}
+                disabled={secondChance.isPending || character.rerolls < 1 || !getLatestTurnId()}
+                onClick={() => {
+                  const messageId = getLatestTurnId();
+                  if (!messageId) return;
+                  secondChance.mutate(messageId, {
+                    onSuccess: () => {
+                      onClose();
+                      onRetryTurn();
+                    },
+                    onError: fail,
+                  });
+                }}
+              >
+                {localizeUi("ui.game.gamefitnesspanel.useSecondChance")}
+              </button>
             </div>
           )}
 

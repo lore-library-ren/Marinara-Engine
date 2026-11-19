@@ -17,13 +17,19 @@
 // fitness facts and nothing is locked for it.
 // ──────────────────────────────────────────────
 
-import { parseDiceNotation } from "@marinara-engine/shared";
+import {
+  createGameDicePool,
+  parseDiceNotation,
+  parseGameDicePool,
+  serializeGameDicePool,
+} from "@marinara-engine/shared";
 import type { DB } from "../../db/connection.js";
 import { logger } from "../../lib/logger.js";
 import { rollDieSecurely } from "../game/dice-rng.js";
 import { createCharactersStorage } from "../storage/characters.storage.js";
 import { createChatsStorage } from "../storage/chats.storage.js";
-import { fitnessLedger } from "./fitness-ledger-client.js";
+import { createGameDicePoolsStorage } from "../storage/game-dice-pools.storage.js";
+import { FitnessLedgerError, fitnessLedger } from "./fitness-ledger-client.js";
 import type { FitnessCharacter, FitnessGrant, FitnessJournalEntry } from "./fitness-ledger-client.js";
 
 /** Sheet field ids the module writes; an Inquisition-style ruleset declares these to show them. */
@@ -49,6 +55,11 @@ export interface FitnessChatState {
   lastSyncAt: string | null;
   lastSyncError: string | null;
   turns: Record<string, FitnessTurnRecord>;
+  /** Set when the ledger's journal is behind what this game already saw (a ledger restored from an
+   *  older backup). Nothing is written to the card or locked into a turn until the player chooses. */
+  reconciliation: { status: "ledger-behind"; ledgerSeq: number; gameSeq: number; detectedAt: string } | null;
+  /** Assistant message id → the second chance spent on it (one per turn). */
+  secondChances: Record<string, { idempotencyKey: string; spendId: string | null; at: string }>;
 }
 
 export interface FitnessSyncResult {
@@ -82,6 +93,8 @@ export function readFitnessState(meta: Record<string, unknown> | null | undefine
     lastSyncAt: raw.lastSyncAt ?? null,
     lastSyncError: raw.lastSyncError ?? null,
     turns: raw.turns && typeof raw.turns === "object" ? raw.turns : {},
+    secondChances: raw.secondChances && typeof raw.secondChances === "object" ? raw.secondChances : {},
+    reconciliation: raw.reconciliation ?? null,
   };
 }
 
@@ -129,6 +142,33 @@ export async function syncFitnessProjection(db: DB, chatId: string): Promise<Fit
   if (!loaded) return null;
   const chats = createChatsStorage(db);
   try {
+    const state = readFitnessState(loaded.meta);
+    const ledgerSeq = (await fitnessLedger.journalRecent(1))[0]?.seq ?? 0;
+    if (state.journalCursor > ledgerSeq) {
+      // The game has seen journal entries the ledger no longer has: the ledger was restored from
+      // an older backup. Overwriting the card would silently drop progress the player saw.
+      await chats.patchMetadata(chatId, (current) => {
+        const fresh = readFitnessState(current);
+        return {
+          fitness: {
+            ...fresh,
+            reconciliation: fresh.reconciliation ?? {
+              status: "ledger-behind",
+              ledgerSeq,
+              gameSeq: fresh.journalCursor,
+              detectedAt: new Date().toISOString(),
+            },
+          },
+        };
+      });
+      logger.warn(
+        "[fitness] Chat %s has seen ledger entry %d but the ledger ends at %d",
+        chatId,
+        state.journalCursor,
+        ledgerSeq,
+      );
+      throw new FitnessLedgerError(409, "The fitness journal is behind this game (restored from a backup?)");
+    }
     const rollsResolved = await resolvePendingFitnessRolls();
     const projection = await fitnessLedger.projection(chatId);
     const name = await playerName(db, loaded.chat, loaded.meta);
@@ -321,4 +361,73 @@ export function answeredUserMessageId(
   const index = messages.findIndex((message) => message.id === target);
   for (let i = index - 1; i >= 0; i -= 1) if (messages[i]!.role === "user") return messages[i]!.id;
   return null;
+}
+
+/**
+ * The Fade-touched second chance: the one sanctioned way to change a locked result. It spends one
+ * recovery-earned reroll in the ledger and rethrows the sighted dice pool the latest turn was
+ * dealt, so the regenerate that follows faces new dice. Fitness facts stay as committed: they are
+ * real activity, not luck. One second chance per turn; a retry with the same key is a no-op.
+ */
+export async function takeSecondChance(db: DB, chatId: string, messageId: string, idempotencyKey: string) {
+  const chats = createChatsStorage(db);
+  const loaded = await loadChat(db, chatId);
+  if (!loaded) throw new FitnessLedgerError(404, "Chat not found");
+  const state = readFitnessState(loaded.meta);
+  if (!state.enabled) throw new FitnessLedgerError(409, "The fitness module is off for this game");
+  const previous = state.secondChances[messageId];
+  if (previous && previous.idempotencyKey !== idempotencyKey)
+    throw new FitnessLedgerError(409, "This turn already took its second chance");
+
+  const messages = await chats.listMessages(chatId);
+  const latestAssistant = [...messages].reverse().find((message) => message.role === "assistant");
+  if (latestAssistant?.id !== messageId)
+    throw new FitnessLedgerError(409, "Only the latest turn can take a second chance");
+  const pools = createGameDicePoolsStorage(db);
+  const row = await pools.getEarliestForMessage(chatId, messageId);
+  // Refusing here prevents spending a second chance on a turn whose retelling could not change.
+  if (!row) throw new FitnessLedgerError(409, "This turn was dealt no dice to throw again");
+
+  const spent = (await fitnessLedger.spend({
+    idempotencyKey,
+    resource: "reroll",
+    amount: 1,
+    purpose: "Fade-touched second chance: the last turn's dice are thrown again",
+    chatId,
+    detail: `message ${messageId}`,
+  })) as { spend?: { id?: string }; replayed?: boolean };
+
+  if (!previous) {
+    const turn = (parseGameDicePool(row.pool) as { turn?: number } | null)?.turn ?? 0;
+    await pools.save({
+      chatId,
+      messageId,
+      swipeIndex: row.swipeIndex,
+      pool: serializeGameDicePool(createGameDicePool((sides) => rollDieSecurely(sides), turn)),
+      consumed: "[]",
+    });
+    await chats.patchMetadata(chatId, (current) => {
+      const fresh = readFitnessState(current);
+      return {
+        fitness: {
+          ...fresh,
+          secondChances: {
+            ...fresh.secondChances,
+            [messageId]: { idempotencyKey, spendId: spent.spend?.id ?? null, at: new Date().toISOString() },
+          },
+        },
+      };
+    });
+  }
+  await syncFitnessProjection(db, chatId).catch(() => null);
+  return { messageId, replayed: Boolean(previous) };
+}
+
+/** Accept the ledger as it now stands after a ledger restore: continue from its journal. */
+export async function acceptRestoredLedger(db: DB, chatId: string) {
+  const ledgerSeq = (await fitnessLedger.journalRecent(1))[0]?.seq ?? 0;
+  await createChatsStorage(db).patchMetadata(chatId, (current) => ({
+    fitness: { ...readFitnessState(current), journalCursor: ledgerSeq, reconciliation: null },
+  }));
+  return syncFitnessProjection(db, chatId);
 }

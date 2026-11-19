@@ -36,6 +36,7 @@ export interface FitnessChatView {
   lastSyncAt: string | null;
   lastSyncError: string | null;
   lockedTurns: number;
+  reconciliation: { status: "ledger-behind"; ledgerSeq: number; gameSeq: number; detectedAt: string } | null;
   ledger: {
     reachable: boolean;
     error?: string;
@@ -96,4 +97,16 @@ export function useFitnessSpend(chatId: string) {
   return useFitnessMutation(chatId, (input: FitnessSpendInput) =>
     api.post("/fitness/spend", { chatId, idempotencyKey: crypto.randomUUID(), ...input }),
   );
+}
+
+/** Spend a recovery-earned second chance to rethrow the latest turn's dice. */
+export function useFitnessSecondChance(chatId: string) {
+  return useFitnessMutation(chatId, (messageId: string) =>
+    api.post(`/fitness/chats/${chatId}/second-chance`, { messageId, idempotencyKey: crypto.randomUUID() }),
+  );
+}
+
+/** After a ledger restore: continue this game from the ledger as it now stands. */
+export function useFitnessAcceptRestoredLedger(chatId: string) {
+  return useFitnessMutation(chatId, () => api.post(`/fitness/chats/${chatId}/accept-restored-ledger`));
 }

@@ -10220,6 +10220,20 @@ function GameSurfaceComponent({
   const visibleNarrationMessages =
     settledNarrationSource.chatId === activeChatId ? settledNarrationSource.messages : messages;
 
+  // Lore fitness RPG: replies whose player message has locked fitness facts. Their results are
+  // committed; a retelling rewrites only the prose.
+  const fitnessLockedMessageIds = useMemo(() => {
+    const turns = (chatMeta.fitness as { turns?: Record<string, unknown> } | undefined)?.turns;
+    if (!turns || typeof turns !== "object") return undefined;
+    const locked = new Set<string>();
+    let answeringLocked = false;
+    for (const message of messages) {
+      if (message.role === "user") answeringLocked = Object.prototype.hasOwnProperty.call(turns, message.id);
+      else if (message.role === "assistant" && answeringLocked) locked.add(message.id);
+    }
+    return locked;
+  }, [chatMeta, messages]);
+
   // Map narration messages with character names
   const narrationMessages = useMemo(
     () =>
@@ -12797,6 +12811,7 @@ function GameSurfaceComponent({
                       <GameTravelView>
                         <GameNarration
                           messages={narrationMessages}
+                          fitnessLockedMessageIds={fitnessLockedMessageIds}
                           isStreaming={isStreaming}
                           characterMap={characterMap}
                           activeCharacterIds={characterIds}
@@ -12896,6 +12911,7 @@ function GameSurfaceComponent({
                   return (
                     <GameNarration
                       messages={narrationMessages}
+                      fitnessLockedMessageIds={fitnessLockedMessageIds}
                       isStreaming={isStreaming}
                       characterMap={characterMap}
                       activeCharacterIds={characterIds}
@@ -13112,7 +13128,13 @@ function GameSurfaceComponent({
               <PinnedImageOverlay activeChatId={activeChatId} includeSceneVideos />
 
               {/* Fitness overlay (Lore fitness RPG) */}
-              <GameFitnessPanel chatId={activeChatId} open={fitnessOpen} onClose={() => setFitnessOpen(false)} />
+              <GameFitnessPanel
+                chatId={activeChatId}
+                open={fitnessOpen}
+                onClose={() => setFitnessOpen(false)}
+                getLatestTurnId={() => latestAssistantMsgRef.current?.id ?? null}
+                onRetryTurn={() => void handleRetryTurn()}
+              />
 
               {/* Inventory overlay */}
               <GameInventory
