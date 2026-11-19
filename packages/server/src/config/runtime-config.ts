@@ -910,3 +910,11 @@ export function saveRequestTimeoutSettings(input: unknown): RequestTimeoutSettin
   applySavedRequestTimeouts();
   return settings;
 }
+
+/**
+ * Lore fitness RPG: base URL of the fitness ledger service the Game Mode fitness
+ * module reads (`FITNESS_LEDGER_URL`). Defaults to the service on the same machine.
+ */
+export function getFitnessLedgerUrl() {
+  return (normalizeEnvValue(process.env.FITNESS_LEDGER_URL) ?? "http://127.0.0.1:7900").replace(/\/+$/, "");
+}

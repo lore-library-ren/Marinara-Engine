@@ -1,0 +1,99 @@
+// ──────────────────────────────────────────────
+// Hook: Game Mode fitness module (Lore fitness RPG)
+// ──────────────────────────────────────────────
+// The fitness ledger owns activity and rewards; the server's /fitness routes read
+// it for one chat and make committed spends and manual check-ins.
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "../lib/api-client";
+
+export type FitnessCategory = "moved" | "strength" | "mobility" | "meal" | "hydration" | "rest";
+export type FitnessResource = "supplies" | "training" | "reroll";
+
+export interface FitnessCharacter {
+  xp: number;
+  level: number;
+  nextLevelXp: number | null;
+  resources: { supplies: number; training: number };
+  rerolls: number;
+}
+
+export interface FitnessGrant {
+  id: string;
+  explanation: string;
+  createdAt: string;
+}
+
+export interface FitnessDayCategory {
+  category: FitnessCategory;
+  earned: boolean;
+  detail: string;
+}
+
+export interface FitnessChatView {
+  enabled: boolean;
+  character: FitnessCharacter | null;
+  playerCard: string | null;
+  lastSyncAt: string | null;
+  lastSyncError: string | null;
+  lockedTurns: number;
+  ledger: {
+    reachable: boolean;
+    error?: string;
+    summary?: { today: string; day: { categories: FitnessDayCategory[] } };
+    unappliedGrants?: FitnessGrant[];
+    journal?: Array<{ seq: number; localDate: string | null; kind: string; message: string }>;
+  };
+}
+
+export const fitnessKeys = {
+  chat: (chatId: string) => ["fitness", "chat", chatId] as const,
+};
+
+export function useFitnessChat(chatId: string | null, enabled: boolean) {
+  return useQuery<FitnessChatView>({
+    queryKey: fitnessKeys.chat(chatId ?? ""),
+    queryFn: () => api.get<FitnessChatView>(`/fitness/chats/${chatId}`),
+    enabled: enabled && !!chatId,
+    staleTime: 30_000,
+  });
+}
+
+function useFitnessMutation<TInput>(chatId: string, run: (input: TInput) => Promise<unknown>) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: run,
+    onSuccess: () => qc.invalidateQueries({ queryKey: fitnessKeys.chat(chatId) }),
+  });
+}
+
+export function useFitnessEnable(chatId: string) {
+  return useFitnessMutation(chatId, (enabled: boolean) => api.post(`/fitness/chats/${chatId}/enable`, { enabled }));
+}
+
+export function useFitnessSync(chatId: string) {
+  return useFitnessMutation(chatId, () => api.post(`/fitness/chats/${chatId}/sync`));
+}
+
+export function useFitnessAcknowledge(chatId: string) {
+  return useFitnessMutation(chatId, (grantIds: string[]) =>
+    api.post(`/fitness/chats/${chatId}/acknowledge`, { grantIds }),
+  );
+}
+
+export function useFitnessLog(chatId: string) {
+  return useFitnessMutation(chatId, (category: FitnessCategory) =>
+    api.post<{ status: string; effects?: string[] }>("/fitness/log", { entryId: crypto.randomUUID(), category }),
+  );
+}
+
+export interface FitnessSpendInput {
+  resource: FitnessResource;
+  amount: number;
+  purpose: string;
+}
+
+export function useFitnessSpend(chatId: string) {
+  return useFitnessMutation(chatId, (input: FitnessSpendInput) =>
+    api.post("/fitness/spend", { chatId, idempotencyKey: crypto.randomUUID(), ...input }),
+  );
+}

@@ -4,6 +4,8 @@ This file is the release-notes source of truth for Marinara Engine. Reuse these 
 
 ## [Unreleased]
 
+- Added the Lore fitness RPG module for Game Mode: a Training panel shows the fitness journal's level, resources and today's check-ins, logs manual check-ins and commits war-table spends; each turn's fitness results reach the Game Master as facts locked to the player's message, so regenerate and swipes reuse them. Set `FITNESS_LEDGER_URL` when the ledger is not on this machine.
+
 - Added a Cartesia pronunciation dictionary setting for all speech paths; changing dictionaries refreshes cached message audio.
 
 - On Windows, reopening a running local Marinara no longer forces the health checker to exit with active fetch handles, which could crash Node and incorrectly launch a second storage writer.

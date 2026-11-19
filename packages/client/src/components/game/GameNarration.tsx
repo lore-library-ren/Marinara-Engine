@@ -17,6 +17,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
+  Dumbbell,
   AlertTriangle,
   MessageCircle,
   RefreshCw,
@@ -417,6 +418,8 @@ interface GameNarrationProps {
   skillCheckSlot?: ReactNode;
   /** Open the inventory panel */
   onOpenInventory?: () => void;
+  /** Open the fitness panel (Lore fitness RPG) */
+  onOpenFitness?: () => void;
   /** Number of items in inventory (for badge) */
   inventoryCount?: number;
   /** Ask the parent to manually start/generate combat for the current turn. */
@@ -1145,6 +1148,7 @@ export function GameNarration({
   diceResultSlot,
   skillCheckSlot,
   onOpenInventory,
+  onOpenFitness,
   inventoryCount,
   onRequestCombatStart,
   combatStarting,
@@ -5415,6 +5419,12 @@ export function GameNarration({
                         {(inventoryCount ?? 0) > 0 && <span className={NARRATION_COUNT_BADGE}>{inventoryCount}</span>}
                       </button>
                     )}
+                    {onOpenFitness && (
+                      <button onClick={onOpenFitness} className={NARRATION_META_BTN}>
+                        <Dumbbell size={12} />
+                        <span className="hidden sm:inline">{localizeUi("ui.game.gamefitnesspanel.button")}</span>
+                      </button>
+                    )}
                     {combatMetaButton}
                     {collapseMetaButton}
                   </div>
@@ -5490,6 +5500,12 @@ export function GameNarration({
                         <Package size={12} />
                         <span className="hidden sm:inline">{localizeUi("ui.game.gamecharactersheet.inventory")}</span>
                         {(inventoryCount ?? 0) > 0 && <span className={NARRATION_COUNT_BADGE}>{inventoryCount}</span>}
+                      </button>
+                    )}
+                    {onOpenFitness && (
+                      <button onClick={onOpenFitness} className={NARRATION_META_BTN}>
+                        <Dumbbell size={12} />
+                        <span className="hidden sm:inline">{localizeUi("ui.game.gamefitnesspanel.button")}</span>
                       </button>
                     )}
                     {combatMetaButton}

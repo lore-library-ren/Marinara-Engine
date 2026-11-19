@@ -52,6 +52,7 @@ import { achievementsRoutes } from "./achievements.routes.js";
 import { gameRoutes } from "./game.routes.js";
 import { combatDirectorRoutes } from "./combat-director.routes.js";
 import { gameInventoryRoutes } from "./game-inventory.routes.js";
+import { fitnessRoutes } from "./fitness.routes.js";
 import { gameAssetsRoutes } from "./game-assets.routes.js";
 import { gameRulesetsRoutes } from "./game-rulesets.routes.js";
 import { turnGamesRoutes } from "./turn-games.routes.js";
@@ -149,6 +150,7 @@ export async function registerRoutes(app: FastifyInstance) {
   await app.register(multiplayerRoutes, { prefix: "/api/multiplayer", service: multiplayer });
   await app.register(combatDirectorRoutes, { prefix: "/api/game/combat/director" });
   await app.register(gameInventoryRoutes, { prefix: "/api/game/inventory" });
+  await app.register(fitnessRoutes, { prefix: "/api/fitness" });
   await app.register(gameAssetsRoutes, { prefix: "/api/game-assets" });
   await app.register(gameRulesetsRoutes, { prefix: "/api/game-rulesets" });
   await app.register(turnGamesRoutes, { prefix: "/api/turn-games" });

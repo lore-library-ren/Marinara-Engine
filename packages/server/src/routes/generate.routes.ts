@@ -270,6 +270,7 @@ import {
 } from "../services/lorebook/game-lorebook-scope.js";
 import { lorebookEntryPassesContextFilters, type GameStateForScanning } from "../services/lorebook/keyword-scanner.js";
 import { injectAtDepth } from "../services/lorebook/prompt-injector.js";
+import { answeredUserMessageId, prepareFitnessTurnFacts } from "../services/fitness/fitness.service.js";
 import {
   resolveChatSummaryConnection,
   resolveChatSummaryTemperatureOptions,
@@ -4532,6 +4533,21 @@ export async function generateRoutes(app: FastifyInstance, options: GenerateRout
             app.db,
             runtimeAgentSectionTokens,
           );
+
+          // Lore fitness RPG: the turn's committed fitness facts. The first generation for a player
+          // message locks them; regenerate, swipe and continue reuse the same record. Null when the
+          // module is off for this chat or the ledger is unreachable.
+          const fitnessFacts = await prepareFitnessTurnFacts(
+            app.db,
+            input.chatId,
+            answeredUserMessageId(allChatMessages, input, currentTurnUserMessageId),
+          ).catch((error: unknown) => {
+            logger.warn(error, "[fitness] Turn facts unavailable for chat %s", input.chatId);
+            return null;
+          });
+          if (fitnessFacts) {
+            finalMessages = injectAtDepth(finalMessages, [{ content: fitnessFacts, role: "system", depth: 0 }]);
+          }
 
           // Game bypasses the preset assembler, so card-authored depth and
           // post-history instructions must be injected explicitly before the

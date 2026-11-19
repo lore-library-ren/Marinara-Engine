@@ -263,6 +263,7 @@ import { DirectionEngine } from "./DirectionEngine";
 import { GameWidgetPanel, GameWidgetSessionPrepModal, MobileWidgetPanel } from "./GameWidgetPanel";
 import { WeatherEffects } from "../chat/WeatherEffects";
 import { GameInventory } from "./GameInventory";
+import { GameFitnessPanel } from "./GameFitnessPanel";
 import { GameReadableDisplay } from "./GameReadableDisplay";
 import {
   buildMissingSceneAssetGenerationPayload,
@@ -2901,6 +2902,7 @@ function GameSurfaceComponent({
     Array<{ segment: number; update: InventoryTag }>
   >([]);
   const [inventoryOpen, setInventoryOpen] = useState(false);
+  const [fitnessOpen, setFitnessOpen] = useState(false);
   const [inventoryItems, setInventoryItems] = useState<GameInventoryStack[]>(() =>
     normalizeGameInventoryStacks(chatMeta.gameInventory),
   );
@@ -12833,6 +12835,7 @@ function GameSurfaceComponent({
                           diceResultSlot={diceResultSlot}
                           skillCheckSlot={skillCheckSlot}
                           onOpenInventory={classicInventoryOpener}
+                          onOpenFitness={() => setFitnessOpen(true)}
                           inventoryCount={inventoryItems.length}
                           onRequestCombatStart={classicCombatStarter}
                           combatStarting={combatStarting}
@@ -12931,6 +12934,7 @@ function GameSurfaceComponent({
                       diceResultSlot={diceResultSlot}
                       skillCheckSlot={skillCheckSlot}
                       onOpenInventory={classicInventoryOpener}
+                      onOpenFitness={() => setFitnessOpen(true)}
                       inventoryCount={inventoryItems.length}
                       onRequestCombatStart={classicCombatStarter}
                       combatStarting={combatStarting}
@@ -13106,6 +13110,9 @@ function GameSurfaceComponent({
               />
 
               <PinnedImageOverlay activeChatId={activeChatId} includeSceneVideos />
+
+              {/* Fitness overlay (Lore fitness RPG) */}
+              <GameFitnessPanel chatId={activeChatId} open={fitnessOpen} onClose={() => setFitnessOpen(false)} />
 
               {/* Inventory overlay */}
               <GameInventory
