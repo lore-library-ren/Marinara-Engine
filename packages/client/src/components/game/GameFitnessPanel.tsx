@@ -18,6 +18,7 @@ import {
   useFitnessSecondChance,
   useFitnessSpend,
   useFitnessSync,
+  useFitnessTeam,
 } from "../../hooks/use-fitness";
 
 interface Props {
@@ -54,9 +55,11 @@ export function GameFitnessPanel({ chatId, open, onClose, getLatestTurnId, onRet
   const spend = useFitnessSpend(chatId);
   const secondChance = useFitnessSecondChance(chatId);
   const acceptRestored = useFitnessAcceptRestoredLedger(chatId);
+  const team = useFitnessTeam(chatId);
 
   const data = view.data;
   const character = data?.character ?? null;
+  const teamView = data?.team;
   const categories = data?.ledger.summary?.day.categories ?? [];
   const grants = data?.ledger.unappliedGrants ?? [];
   const journal = useMemo(
@@ -299,6 +302,37 @@ export function GameFitnessPanel({ chatId, open, onClose, getLatestTurnId, onRet
                 ))}
               </div>
               <p className="mt-2 text-[0.7rem] text-white/40">{localizeUi("ui.game.gamefitnesspanel.lockedNote")}</p>
+            </div>
+          )}
+
+          {teamView && (teamView.engine || teamView.enabled) && (
+            <div className={SECTION}>
+              <div className={SECTION_TITLE}>{localizeUi("ui.game.gamefitnesspanel.team")}</div>
+              <p className="mb-2 text-[0.7rem] text-white/50">{localizeUi("ui.game.gamefitnesspanel.teamHelp")}</p>
+              <button
+                className={cn(BUTTON, teamView.enabled && "border-amber-300/40 bg-amber-300/10")}
+                disabled={team.isPending}
+                aria-pressed={teamView.enabled}
+                onClick={() => team.mutate(!teamView.enabled, { onError: fail })}
+              >
+                {localizeUi(teamView.enabled ? "ui.game.gamefitnesspanel.teamOn" : "ui.game.gamefitnesspanel.teamOff")}
+              </button>
+              {teamView.enabled && !teamView.engine && (
+                <p className="mt-2 text-[0.7rem] text-amber-200/80">
+                  {localizeUi("ui.game.gamefitnesspanel.teamNoEngine")}
+                </p>
+              )}
+              {teamView.enabled && teamView.last && (
+                <p className="mt-2 text-[0.7rem] text-white/40">
+                  {!teamView.last.ok
+                    ? localizeUi("ui.game.gamefitnesspanel.teamFellBack")
+                    : teamView.last.unresolved
+                      ? localizeUi("ui.game.gamefitnesspanel.teamUnresolved")
+                      : localizeUi("ui.game.gamefitnesspanel.teamLastOk", {
+                          seconds: Math.round((teamView.last.ms ?? 0) / 1000),
+                        })}
+                </p>
+              )}
             </div>
           )}
 

@@ -4418,6 +4418,8 @@ export async function generateRoutes(app: FastifyInstance, options: GenerateRout
             gameDiceToolAutoAttached && nativeToolsAvailableForTurn ? GAME_MODE_AUTO_ATTACH_TOOL_NAMES : [],
         });
 
+        // The format reminder, for a DSH team turn that keeps it out of the chat lines.
+        let teamGameReminder: string | undefined;
         if (chatMode === "game") {
           const selectedGamePrompt =
             resolvedPreset && presetId
@@ -4806,6 +4808,7 @@ export async function generateRoutes(app: FastifyInstance, options: GenerateRout
             }),
           );
           finalMessages.push({ role: "user" as const, content: formatReminder });
+          teamGameReminder = formatReminder;
           logger.debug(
             "[generate/game] Injected format reminder (%d chars) as last user message",
             formatReminder.length,
@@ -8624,7 +8627,7 @@ export async function generateRoutes(app: FastifyInstance, options: GenerateRout
               {
                 enabled:
                   isTeamTurnEnabled(chatMeta) &&
-                  chatMode === "roleplay" &&
+                  (chatMode === "roleplay" || chatMode === "game") &&
                   !input.continueMessageId &&
                   !input.impersonate &&
                   !gameToolConnection,
@@ -8636,6 +8639,7 @@ export async function generateRoutes(app: FastifyInstance, options: GenerateRout
                 characterName: charInfo.find((c) => c.id === targetCharId)?.name ?? charInfo[0]?.name ?? "Character",
                 personaName,
                 assistantPrefill: tailMessages.assistantPrefillInjected === true,
+                gameReminder: teamGameReminder,
                 captureFrom: () =>
                   createLLMProvider(
                     conn.provider,

@@ -9,7 +9,7 @@
 // to the normal turn. Each turn appends one line to logs/turns.jsonl in the instance folder.
 
 import { createHash, randomUUID } from "node:crypto";
-import { appendFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readSync } from "node:fs";
 import { join } from "node:path";
 import { logger } from "../../lib/logger.js";
 import {
@@ -20,16 +20,67 @@ import {
   type LLMUsage,
 } from "../llm/base-provider.js";
 import { teamDshDir, teamHost, type TeamEvent } from "./team-host.js";
-import { rolesFromCapture, splitPrompt, type SplitPrompt, type TeamModelChoice } from "./team-request.js";
+import {
+  rolesFromCapture,
+  splitGamePrompt,
+  splitPrompt,
+  type SplitPrompt,
+  type TeamModelChoice,
+} from "./team-request.js";
 import { prepareTeamWiki, type LoreSource, type TeamWiki } from "./team-wiki.js";
 
 export { teamDshDir } from "./team-host.js";
-export { rolesFromCapture, splitPrompt, type TeamApi } from "./team-request.js";
+export { rolesFromCapture, splitGamePrompt, splitPrompt, type TeamApi } from "./team-request.js";
 export { prepareTeamWiki } from "./team-wiki.js";
 
 /** Whether a chat has the team turn switched on. */
 export function isTeamTurnEnabled(metadata: Record<string, unknown> | null | undefined): boolean {
   return metadata?.teamTurn === true;
+}
+
+/** What the last team turn for a chat did, from the instance's turn log; null when it has none. */
+export interface TeamTurnSummary {
+  at: string;
+  ok: boolean;
+  ms: number | null;
+  /** The reviewer still wanted changes when the revisions ran out. */
+  unresolved: boolean;
+  error: string | null;
+}
+
+/** The newest turns.jsonl record for a chat, reading only the log's tail. */
+export function lastTeamTurn(dir: string, chatId: string): TeamTurnSummary | null {
+  const path = join(dir, "logs", "turns.jsonl");
+  if (!existsSync(path)) return null;
+  let text = "";
+  const fd = openSync(path, "r");
+  try {
+    const size = fstatSync(fd).size;
+    const length = Math.min(size, 256 * 1024);
+    const buffer = Buffer.alloc(length);
+    readSync(fd, buffer, 0, length, size - length);
+    text = buffer.toString("utf8");
+  } finally {
+    closeSync(fd);
+  }
+  for (const line of text.split("\n").reverse()) {
+    if (!line.includes(chatId)) continue;
+    try {
+      const record = JSON.parse(line) as Record<string, unknown>;
+      if (record.chatId !== chatId) continue;
+      const reviews = Array.isArray(record.reviews) ? (record.reviews as Array<{ verdict?: string }>) : [];
+      return {
+        at: String(record.at ?? ""),
+        ok: record.ok === true,
+        ms: typeof record.ms === "number" ? record.ms : null,
+        unresolved: record.ok === true && reviews.at(-1)?.verdict === "revise",
+        error: typeof record.error === "string" ? record.error : null,
+      };
+    } catch {
+      /* a partial first line */
+    }
+  }
+  return null;
 }
 
 /** Progress phases the client labels while a team turn runs. */
@@ -47,6 +98,8 @@ export interface TeamTurnOptions {
   maxRevisions?: number;
   /** Turn the reviewer off and keep only lore and narrator. */
   noReview?: boolean;
+  /** A Game Mode turn: the reply is parsed by the game and its mechanics are already committed. */
+  game?: boolean;
   signal: AbortSignal;
   onPhase: (phase: TeamPhase) => void;
 }
@@ -105,6 +158,7 @@ export async function* runTeamTurn(options: TeamTurnOptions): AsyncGenerator<str
     history: prompt.history,
     message: prompt.message,
     narratorIndex: false,
+    ...(options.game ? { mode: "game", ...(prompt.notes ? { turnNotes: prompt.notes } : {}) } : {}),
   };
   const record: Record<string, unknown> = {
     at: new Date(started).toISOString(),
@@ -122,6 +176,7 @@ export async function* runTeamTurn(options: TeamTurnOptions): AsyncGenerator<str
     lorePages: wiki.pages,
     historyLines: prompt.history.length,
     briefChars: prompt.brief.length,
+    ...(options.game ? { game: true, notesChars: prompt.notes?.length ?? 0 } : {}),
   };
   const reviews: unknown[] = [];
   const failures: unknown[] = [];
@@ -220,7 +275,7 @@ export async function* runTeamTurn(options: TeamTurnOptions): AsyncGenerator<str
 
 /** What the generation route knows at the point where it would call the provider. */
 export interface TeamSeam {
-  /** The chat has the team turn on and this is a plain roleplay reply (not continue or impersonate). */
+  /** The chat has the team turn on and this is a plain roleplay or game reply (not continue or impersonate). */
   enabled: boolean;
   chatId: string;
   chatMode: string;
@@ -230,6 +285,8 @@ export interface TeamSeam {
   characterName: string;
   personaName: string;
   assistantPrefill: boolean;
+  /** Game Mode's format reminder for this turn, when the chat is a game. */
+  gameReminder?: string;
   /** The chat's provider without retry, admission or fallback wrappers, for capturing its request. */
   captureFrom: () => BaseLLMProvider;
   lorebooks: LoreSource;
@@ -243,13 +300,14 @@ async function prepareTeamTurn(
   messages: ChatMessage[],
   options: ChatOptions,
 ): Promise<TeamTurnOptions | string> {
-  const prompt = splitPrompt(
-    messages as never,
-    { character: seam.characterName, persona: seam.personaName },
-    {
-      assistantPrefill: seam.assistantPrefill,
-    },
-  );
+  const game = seam.chatMode === "game";
+  const names = { character: seam.characterName, persona: seam.personaName };
+  const prompt = game
+    ? splitGamePrompt(messages as never, names, {
+        assistantPrefill: seam.assistantPrefill,
+        reminder: seam.gameReminder,
+      })
+    : splitPrompt(messages as never, names, { assistantPrefill: seam.assistantPrefill });
   if (!prompt) return "the prompt doesn't end on her message";
   const captured = await captureLlmRequest(async () => {
     const stream = seam.captureFrom().chat(messages, { ...options, stream: true });
@@ -286,6 +344,7 @@ async function prepareTeamTurn(
       ? { maxRevisions }
       : {}),
     noReview: seam.chatMeta.teamTurnReview === false,
+    ...(game ? { game: true } : {}),
     signal: seam.signal,
     onPhase: seam.onPhase,
   };

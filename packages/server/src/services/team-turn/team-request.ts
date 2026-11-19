@@ -57,6 +57,8 @@ export interface SplitPrompt {
   brief: string;
   history: ChatLine[];
   message: ChatLine;
+  /** Game turns only: this reply's own instructions and committed facts, kept out of the brief and the chat lines. */
+  notes?: string;
 }
 
 /**
@@ -89,6 +91,71 @@ export function splitPrompt(
     history: lines.slice(0, -1).map(({ speaker, text }) => ({ speaker, text })),
     message: { speaker: last.speaker, text: last.text },
   };
+}
+
+/**
+ * Split a Game Mode prompt. Game Mode adds per-turn material after the conversation: system
+ * messages injected at depth (such as the fitness module's committed facts) and the format
+ * reminder appended as a user message, which the provider may merge into her message. Those go
+ * to `notes`, so the brief and the chat lines the persistent lore agent and reviewer keep stay
+ * the story; the narrator and reviewer get the notes with this reply only.
+ */
+export function splitGamePrompt(
+  messages: readonly PromptMessageLike[],
+  names: { character: string; persona: string },
+  options: { assistantPrefill?: boolean; reminder?: string } = {},
+): SplitPrompt | null {
+  const reminder = options.reminder?.trim() ?? "";
+  const notes: string[] = [];
+  const kept: PromptMessageLike[] = [];
+  let conversationStarted = false;
+  for (const message of messages) {
+    const text = messageText(message.content).trim();
+    if (text === "") continue;
+    const system = message.role === "system" || message.role === "developer";
+    if (system && conversationStarted) {
+      notes.push(text);
+      continue;
+    }
+    if (!system) conversationStarted = true;
+    kept.push(message);
+  }
+  // Her message is the last user message. Anything Marinara merged into it after her words is
+  // per-turn material: the format reminder (whose text later steps may extend, so it is found
+  // by its opening line) and blocks such as <fitness_facts> appended at depth 0.
+  let lastUser = -1;
+  for (let i = kept.length - 1; i >= 0 && lastUser < 0; i--) if (kept[i]!.role === "user") lastUser = i;
+  let reminderFound = false;
+  if (lastUser >= 0) {
+    let body = messageText(kept[lastUser]!.content).trim();
+    const opening =
+      reminder
+        .split("\n")
+        .find((line) => line.trim() !== "")
+        ?.trim() ?? "";
+    const at = opening === "" ? -1 : body.indexOf(opening);
+    let tail = "";
+    if (at >= 0) {
+      tail = body.slice(at).trim();
+      body = body.slice(0, at).trim();
+      reminderFound = true;
+    }
+    const blocks: string[] = [];
+    for (;;) {
+      const match = /(?:^|\n\s*\n)(<([A-Za-z_][\w-]*)\b[^>]*>[\s\S]*?<\/\2>)\s*$/.exec(body);
+      if (!match) break;
+      blocks.unshift(match[1]!.trim());
+      body = body.slice(0, match.index).trim();
+    }
+    notes.push(...blocks);
+    if (tail !== "") notes.push(tail);
+    if (body === "") kept.splice(lastUser, 1);
+    else kept[lastUser] = { ...kept[lastUser]!, content: body };
+  }
+  const split = splitPrompt(kept, names, { assistantPrefill: options.assistantPrefill });
+  if (!split) return null;
+  if (reminder !== "" && !reminderFound) notes.push(reminder);
+  return { ...split, ...(notes.length > 0 ? { notes: escapeTemplateBraces(notes.join("\n\n")) } : {}) };
 }
 
 /** Request fields that belong to the conversation or transport, not to her settings. */

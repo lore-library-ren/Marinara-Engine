@@ -13,6 +13,7 @@ import {
   takeSecondChance,
   acceptRestoredLedger,
 } from "../services/fitness/fitness.service.js";
+import { lastTeamTurn, teamDshDir } from "../services/team-turn/index.js";
 
 const CATEGORIES = ["moved", "strength", "mobility", "meal", "hydration", "rest"] as const;
 
@@ -89,6 +90,16 @@ export async function fitnessRoutes(app: FastifyInstance) {
       secondChanceMessageIds: Object.keys(state.secondChances),
       reconciliation: state.reconciliation,
       ledger,
+      // The optional DSH agent team for this game (off by default; see the team-turn service).
+      team: (() => {
+        const dir = teamDshDir();
+        return {
+          enabled: meta.teamTurn === true,
+          review: meta.teamTurnReview !== false,
+          engine: dir !== null,
+          last: dir ? lastTeamTurn(dir, chatId) : null,
+        };
+      })(),
     };
   }
 
@@ -101,6 +112,14 @@ export async function fitnessRoutes(app: FastifyInstance) {
     const { enabled } = enableSchema.parse(req.body);
     if (!(await chats.getById(req.params.chatId))) return reply.status(404).send({ error: "Chat not found" });
     await setFitnessEnabled(app.db, req.params.chatId, enabled);
+    return chatView(req.params.chatId);
+  });
+
+  // Turn the DSH agent team on or off for this game. Mechanics are unaffected either way.
+  app.post<{ Params: { chatId: string } }>("/chats/:chatId/team", async (req, reply) => {
+    const { enabled } = enableSchema.parse(req.body);
+    if (!(await chats.getById(req.params.chatId))) return reply.status(404).send({ error: "Chat not found" });
+    await chats.patchMetadata(req.params.chatId, { teamTurn: enabled });
     return chatView(req.params.chatId);
   });
 

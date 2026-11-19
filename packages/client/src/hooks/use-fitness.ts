@@ -44,6 +44,14 @@ export interface FitnessChatView {
     unappliedGrants?: FitnessGrant[];
     journal?: Array<{ seq: number; localDate: string | null; kind: string; message: string }>;
   };
+  /** The optional DSH agent team for this game. */
+  team?: {
+    enabled: boolean;
+    review: boolean;
+    /** A team engine folder is configured on the server. */
+    engine: boolean;
+    last: { at: string; ok: boolean; ms: number | null; unresolved: boolean; error: string | null } | null;
+  };
 }
 
 export const fitnessKeys = {
@@ -109,4 +117,9 @@ export function useFitnessSecondChance(chatId: string) {
 /** After a ledger restore: continue this game from the ledger as it now stands. */
 export function useFitnessAcceptRestoredLedger(chatId: string) {
   return useFitnessMutation(chatId, () => api.post(`/fitness/chats/${chatId}/accept-restored-ledger`));
+}
+
+/** Turn the DSH agent team on or off for this game. */
+export function useFitnessTeam(chatId: string) {
+  return useFitnessMutation(chatId, (enabled: boolean) => api.post(`/fitness/chats/${chatId}/team`, { enabled }));
 }

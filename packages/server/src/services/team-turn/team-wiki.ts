@@ -78,7 +78,15 @@ export async function prepareTeamWiki(root: string, source: LoreSource, scope: C
   const entries = (await source.listEntriesByLorebooks(relevant.map((book) => book.id))) as EntryLike[];
 
   // Books repeat entries; keep one page per distinct body.
-  const pages: Array<{ handle: string; text: string }> = [];
+  const drafts: Array<{
+    handle: string;
+    title: string;
+    summary: string;
+    keys: string[];
+    body: string;
+    related: string[];
+  }> = [];
+  const byTitle = new Map<string, string>();
   const seen = new Set<string>();
   const handles = new Set<string>();
   for (const entry of entries) {
@@ -101,11 +109,23 @@ export async function prepareTeamWiki(root: string, source: LoreSource, scope: C
     const keys = [...(entry.keys ?? []), ...(entry.secondaryKeys ?? [])]
       .map((key) => oneLine(macros(key, scope)))
       .filter(Boolean);
-    pages.push({
-      handle,
-      text: `---\nhandle: ${handle}\ntitle: ${title}\nsummary: ${summary}\nkeys: ${keys.join(", ")}\nlinks:\n---\n${body}\n`,
-    });
+    // An entry may end with "See also: Title; Title", naming other entries; those become the page's links.
+    const related = (/^See also:\s*(.+)$/im.exec(body)?.[1] ?? "")
+      .split(";")
+      .map((name) => oneLine(name).toLowerCase())
+      .filter(Boolean);
+    byTitle.set(title.toLowerCase(), handle);
+    drafts.push({ handle, title, summary, keys, body, related });
   }
+  const pages = drafts.map((page) => {
+    const links = [...new Set(page.related.flatMap((name) => byTitle.get(name) ?? []))].filter(
+      (h) => h !== page.handle,
+    );
+    return {
+      handle: page.handle,
+      text: `---\nhandle: ${page.handle}\ntitle: ${page.title}\nsummary: ${page.summary}\nkeys: ${page.keys.join(", ")}\nlinks: ${links.join(", ")}\n---\n${page.body}\n`,
+    };
+  });
 
   const version = createHash("sha256")
     .update(pages.map((page) => page.text).join("\u0000"))
