@@ -13,6 +13,10 @@ This file is the release-notes source of truth for Marinara Engine. Reuse these 
 - Games can use the agent team: the Training panel's Agent team button lets a lore agent, narrator and reviewer write each turn of a game. Game Mode's format and the turn's locked results reach the narrator and reviewer as notes for that reply, never as chat lines, and the reply goes through the game's usual processing. The panel shows how the last team turn went; if the team fails, the turn is written the normal way.
 - Added the Lore fitness RPG module for Game Mode: a Training panel shows the fitness journal's level, resources and today's check-ins, logs manual check-ins and commits war-table spends; each turn's fitness results reach the Game Master as facts locked to the player's message, so regenerate and swipes reuse them. Set `FITNESS_LEDGER_URL` when the ledger is not on this machine.
 
+### Added
+
+- Assign provider-specific voices to personas in Text to Speech settings for Conversation and Roleplay message playback, preserving historical persona identity.
+
 - Added a Cartesia pronunciation dictionary setting for all speech paths; changing dictionaries refreshes cached message audio.
 
 - On Windows, reopening a running local Marinara no longer forces the health checker to exit with active fetch handles, which could crash Node and incorrectly launch a second storage writer.
