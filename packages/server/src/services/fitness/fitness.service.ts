@@ -30,7 +30,7 @@ import { createCharactersStorage } from "../storage/characters.storage.js";
 import { createChatsStorage } from "../storage/chats.storage.js";
 import { createGameDicePoolsStorage } from "../storage/game-dice-pools.storage.js";
 import { FitnessLedgerError, fitnessLedger } from "./fitness-ledger-client.js";
-import { campaignAfterLock, campaignFactLines } from "./fitness-campaign.service.js";
+import { campaignAfterLock, campaignFactLines, talentsUnlocked } from "./fitness-campaign.service.js";
 import type { FitnessCharacter, FitnessGrant, FitnessJournalEntry } from "./fitness-ledger-client.js";
 
 /** Sheet field ids the module writes; an Inquisition-style ruleset declares these to show them. */
@@ -205,12 +205,16 @@ export async function syncFitnessProjection(db: DB, chatId: string): Promise<Fit
         const build = { ...emptyBuild(), ...((sheet.build as Record<string, unknown>) ?? {}) };
         const fields = { ...((build.fields as Record<string, unknown>) ?? {}) };
         const changed = FITNESS_SHEET_FIELDS.some((id) => fields[id] !== values[id]);
-        if (changed) {
+        const nextBuild = { ...build, fields: { ...fields, ...values } };
+        // Talents the level now reaches go on the sheet, and the next turn's facts announce them.
+        const unlocked = talentsUnlocked(current, nextBuild, character.level);
+        if (unlocked) {
+          nextBuild.lists = unlocked.lists;
+          patch.fitnessCampaignState = unlocked.state;
+        }
+        if (changed || unlocked) {
           const next = [...cards];
-          next[index] = {
-            ...card,
-            rulesetSheet: { ...sheet, v: Number(sheet.v) || 1, build: { ...build, fields: { ...fields, ...values } } },
-          };
+          next[index] = { ...card, rulesetSheet: { ...sheet, v: Number(sheet.v) || 1, build: nextBuild } };
           patch.gameCharacterCards = next;
         }
         playerCard = String(card.name);

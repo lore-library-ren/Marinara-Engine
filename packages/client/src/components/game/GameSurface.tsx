@@ -9708,9 +9708,15 @@ function GameSurfaceComponent({
           return null;
         };
         const levelStat = findStat(stats, ["level", "lvl"]);
+        // A ruleset sheet with a level field (the fitness module writes it from the journal) is the
+        // level the battle shows, ahead of the Engine's own stats.
+        const sheetLevel = readNumeric(
+          (gameCard as { rulesetSheet?: { build?: { fields?: Record<string, unknown> } } } | null)?.rulesetSheet?.build
+            ?.fields?.level,
+        );
         const pLevel = Math.max(
           1,
-          Math.round(attributeValue("level", "lvl") ?? levelStat?.value ?? sessionNumber ?? 5),
+          Math.round(sheetLevel ?? attributeValue("level", "lvl") ?? levelStat?.value ?? sessionNumber ?? 5),
         );
         const manaFromCard = readGameCardPool(gameCard, "mp", "mana", "magic points", "energy");
         const attackStat = findStat(stats, ["attack", "atk", "power", "strength"]);

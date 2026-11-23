@@ -65,6 +65,23 @@ export interface CampaignPack {
     requires: string[];
     premise: string;
   }>;
+  progression?: CampaignProgression;
+}
+
+/** Talents the level from the fitness journal unlocks, from the campaign pack's ruleset catalog. */
+export interface CampaignProgression {
+  /** The ruleset catalog the talents come from; rows are marked `<catalog>/<id>` as if picked. */
+  catalog: string;
+  /** The sheet field holding the class the talents are filtered by. */
+  classField: string;
+  talents: Array<{
+    id: string;
+    name: string;
+    classes: string[];
+    level: number;
+    list: string;
+    values: Record<string, unknown>;
+  }>;
 }
 
 export interface CampaignPending {
@@ -80,6 +97,8 @@ export interface FitnessCampaignState {
   crafted: Record<string, { recipeId: string; spendId: string | null; at: string }>;
   /** Committed results the next locked turn reports once. */
   pending: CampaignPending[];
+  /** Talents already put on the player's sheet, so each is granted (and announced) once. */
+  talentsGranted: string[];
 }
 
 const MAX_PENDING = 20;
@@ -98,6 +117,9 @@ export function readCampaignState(meta: Record<string, unknown>): FitnessCampaig
     projects: raw.projects && typeof raw.projects === "object" ? raw.projects : {},
     crafted: raw.crafted && typeof raw.crafted === "object" ? raw.crafted : {},
     pending: Array.isArray(raw.pending) ? raw.pending : [],
+    talentsGranted: Array.isArray(raw.talentsGranted)
+      ? raw.talentsGranted.filter((id): id is string => typeof id === "string")
+      : [],
   };
 }
 
@@ -148,6 +170,52 @@ async function loadCampaign(db: DB, chatId: string) {
 
 const pendingWith = (state: FitnessCampaignState, entry: CampaignPending) =>
   [...state.pending.filter((p) => p.id !== entry.id), entry].slice(-MAX_PENDING);
+
+/**
+ * The talents a sheet gains at this level: each class talent of the pack's progression whose level is
+ * reached and that was never granted before. The rows are written as the sheet's catalog picker
+ * writes them (`_catalog` marks the entry), so a ruleset fight reads what each does from the
+ * catalog's own mechanics. Returns null when nothing is new.
+ */
+export function talentsUnlocked(
+  meta: Record<string, unknown>,
+  build: Record<string, unknown>,
+  level: number,
+): { lists: Record<string, unknown>; state: FitnessCampaignState } | null {
+  const progression = readCampaignPack(meta)?.progression;
+  if (!progression?.talents?.length) return null;
+  const fields = (build.fields ?? {}) as Record<string, unknown>;
+  const klass = String(fields[progression.classField] ?? "")
+    .trim()
+    .toLowerCase();
+  if (!klass) return null;
+  const state = readCampaignState(meta);
+  const granted = new Set(state.talentsGranted);
+  const lists = { ...((build.lists ?? {}) as Record<string, unknown>) };
+  const held = (list: string) => (Array.isArray(lists[list]) ? (lists[list] as Array<Record<string, unknown>>) : []);
+  const fresh = progression.talents.filter(
+    (talent) => talent.classes.includes(klass) && talent.level <= level && !granted.has(talent.id),
+  );
+  if (!fresh.length) return null;
+  const at = new Date().toISOString();
+  let pending = state.pending;
+  for (const talent of fresh) {
+    const mark = `${progression.catalog}/${talent.id}`;
+    // A row the player already picked by hand counts as granted.
+    if (!held(talent.list).some((row) => row._catalog === mark)) {
+      lists[talent.list] = [...held(talent.list), { ...talent.values, _catalog: mark }];
+    }
+    const notes = typeof talent.values.notes === "string" ? ` ${talent.values.notes}` : "";
+    pending = pendingWith(
+      { ...state, pending },
+      { id: `talent:${talent.id}`, at, line: `- New talent at level ${talent.level}: ${talent.name}.${notes}` },
+    );
+  }
+  return {
+    lists,
+    state: { ...state, pending, talentsGranted: [...state.talentsGranted, ...fresh.map((talent) => talent.id)] },
+  };
+}
 
 /** Order a war-table project: spend its cost in the ledger, then record it and its report. */
 export async function orderWarTableProject(db: DB, chatId: string, projectId: string, idempotencyKey: string) {
