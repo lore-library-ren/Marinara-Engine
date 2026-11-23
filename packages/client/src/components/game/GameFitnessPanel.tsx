@@ -9,6 +9,7 @@ import { Check, Dumbbell, Loader2, RefreshCw, X } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation as useUiTranslation } from "react-i18next";
 import { cn } from "../../lib/utils";
+import { gameInventoryCountItems, gameInventoryItemsNamed, type GameInventoryStack } from "@marinara-engine/shared";
 import {
   type FitnessCategory,
   type FitnessResource,
@@ -34,6 +35,8 @@ interface Props {
   onRetryTurn: () => void;
   /** Make a workshop recipe; the game applies the inventory the server answers with. */
   onCraft: (recipeId: string) => Promise<unknown>;
+  /** The game's inventory, to show how many of each material the pack holds. */
+  inventory: readonly GameInventoryStack[];
 }
 
 type Tab = "today" | "warTable" | "companions" | "campaign" | "journal";
@@ -46,7 +49,7 @@ const SECTION_TITLE = "mb-2 text-[0.65rem] font-semibold uppercase tracking-wide
 const BUTTON =
   "rounded border border-white/15 bg-white/5 px-2 py-1 text-xs text-white/80 transition-colors hover:bg-white/10 disabled:opacity-40 active:scale-95";
 
-export function GameFitnessPanel({ chatId, open, onClose, getLatestTurnId, onRetryTurn, onCraft }: Props) {
+export function GameFitnessPanel({ chatId, open, onClose, getLatestTurnId, onRetryTurn, onCraft, inventory }: Props) {
   const { t: localizeUi } = useUiTranslation();
   const view = useFitnessChat(chatId, open);
   const enable = useFitnessEnable(chatId);
@@ -57,6 +60,7 @@ export function GameFitnessPanel({ chatId, open, onClose, getLatestTurnId, onRet
   const progress = useFitnessCampaignProgress(chatId);
   const [tab, setTab] = useState<Tab>("today");
   const [crafting, setCrafting] = useState<string | null>(null);
+  const held = (itemName: string) => gameInventoryCountItems(inventory, gameInventoryItemsNamed(inventory, itemName));
   const secondChance = useFitnessSecondChance(chatId);
   const acceptRestored = useFitnessAcceptRestoredLedger(chatId);
   const team = useFitnessTeam(chatId);
@@ -88,7 +92,15 @@ export function GameFitnessPanel({ chatId, open, onClose, getLatestTurnId, onRet
       className="fixed inset-y-0 z-[80] flex items-center justify-center bg-black/70 p-3 pb-[max(var(--mari-safe-area-inset-bottom,env(safe-area-inset-bottom)),0.75rem)] pt-[max(env(safe-area-inset-top),0.75rem)] backdrop-blur-sm sm:p-4"
       style={{ left: "var(--mari-chat-ui-inset-left, 0px)", right: "var(--mari-chat-ui-inset-right, 0px)" }}
     >
-      <div className="relative flex max-h-[85vh] w-full max-w-md flex-col overflow-hidden rounded-lg border border-white/10 bg-black shadow-[0_0_40px_rgba(0,0,0,0.8)] supports-[height:100dvh]:max-h-[85dvh]">
+      <div
+        className={cn(
+          "relative flex w-full",
+          data?.enabled
+            ? "h-[85vh] supports-[height:100dvh]:h-[85dvh]"
+            : "max-h-[85vh] supports-[height:100dvh]:max-h-[85dvh]",
+          "max-w-md flex-col overflow-hidden rounded-lg border border-white/10 bg-black shadow-[0_0_40px_rgba(0,0,0,0.8)]",
+        )}
+      >
         <div className="flex items-center justify-between border-b border-white/8 bg-white/[0.02] px-4 py-3">
           <div className="flex items-center gap-2">
             <Dumbbell size={15} className="text-amber-400/80" />
@@ -118,7 +130,7 @@ export function GameFitnessPanel({ chatId, open, onClose, getLatestTurnId, onRet
           </div>
         </div>
 
-        <div className="overflow-y-auto">
+        <div className="min-h-0 flex-1 overflow-y-auto">
           {view.isLoading && (
             <div className="flex justify-center p-6">
               <Loader2 className="animate-spin text-white/50" size={18} />
@@ -159,7 +171,10 @@ export function GameFitnessPanel({ chatId, open, onClose, getLatestTurnId, onRet
           )}
 
           {data?.enabled && (
-            <div role="tablist" className="flex gap-1 overflow-x-auto border-b border-white/8 px-3 py-2">
+            <div
+              role="tablist"
+              className="sticky top-0 z-10 flex gap-0.5 overflow-x-auto border-b border-white/8 bg-black px-2 py-2 sm:gap-1 sm:px-3"
+            >
               {TABS.map((id) => (
                 <button
                   key={id}
@@ -167,7 +182,7 @@ export function GameFitnessPanel({ chatId, open, onClose, getLatestTurnId, onRet
                   aria-selected={tab === id}
                   onClick={() => setTab(id)}
                   className={cn(
-                    "shrink-0 rounded px-2 py-1 text-xs text-white/60 transition-colors hover:bg-white/10",
+                    "shrink-0 rounded px-1.5 py-1 text-xs text-white/60 transition-colors hover:bg-white/10 sm:px-2",
                     tab === id && "bg-white/10 text-white/90",
                   )}
                 >
@@ -269,9 +284,9 @@ export function GameFitnessPanel({ chatId, open, onClose, getLatestTurnId, onRet
                       return (
                         <div
                           key={category}
-                          className="flex items-center justify-between rounded bg-white/[0.04] px-2 py-1.5 text-xs text-white/80"
+                          className="flex items-center justify-between gap-2 rounded bg-white/[0.04] px-2 py-1.5 text-xs text-white/80"
                         >
-                          <span>{localizeUi(`ui.game.gamefitnesspanel.category.${category}`)}</span>
+                          <span className="min-w-0">{localizeUi(`ui.game.gamefitnesspanel.category.${category}`)}</span>
                           {state?.earned ? (
                             <Check size={13} className="text-emerald-400" />
                           ) : (
@@ -368,9 +383,8 @@ export function GameFitnessPanel({ chatId, open, onClose, getLatestTurnId, onRet
                                     })
                                   }
                                 >
-                                  {localizeUi("ui.game.gamefitnesspanel.cost", {
-                                    amount: project.cost.amount,
-                                    resource: localizeUi(`ui.game.gamefitnesspanel.resource.${project.cost.resource}`),
+                                  {localizeUi(`ui.game.gamefitnesspanel.costOf.${project.cost.resource}`, {
+                                    count: project.cost.amount,
                                   })}
                                 </button>
                               )}
@@ -389,59 +403,67 @@ export function GameFitnessPanel({ chatId, open, onClose, getLatestTurnId, onRet
                 <div className={SECTION}>
                   <div className={SECTION_TITLE}>{localizeUi("ui.game.gamefitnesspanel.workshop")}</div>
                   <ul className="space-y-1.5">
-                    {campaign.pack.recipes.map((recipe) => (
-                      <li key={recipe.id} className="flex items-center justify-between gap-2 text-xs text-white/80">
-                        <div>
-                          <div className="text-white/90">
-                            {recipe.name}
-                            {recipe.count > 1 && (
-                              <span className="ml-1">
-                                {localizeUi("ui.game.gamefitnesspanel.countOf", {
-                                  count: recipe.count,
-                                  item: recipe.itemName,
+                    {campaign.pack.recipes.map((recipe) => {
+                      const short = recipe.materials.some((material) => held(material.itemName) < material.count);
+                      return (
+                        <li key={recipe.id} className="flex items-center justify-between gap-2 text-xs text-white/80">
+                          <div>
+                            <div className="text-white/90">
+                              {recipe.name}
+                              {recipe.count > 1 && (
+                                <span className="ml-1">
+                                  {localizeUi("ui.game.gamefitnesspanel.countOf", {
+                                    count: recipe.count,
+                                    item: recipe.itemName,
+                                  })}
+                                </span>
+                              )}
+                            </div>
+                            {recipe.materials.length > 0 && (
+                              <div className={cn("text-[0.7rem]", short ? "text-amber-300/70" : "text-white/45")}>
+                                {localizeUi("ui.game.gamefitnesspanel.uses", {
+                                  materials: recipe.materials
+                                    .map((material) =>
+                                      localizeUi("ui.game.gamefitnesspanel.material", {
+                                        count: material.count,
+                                        item: material.itemName,
+                                        held: held(material.itemName),
+                                      }),
+                                    )
+                                    .join(", "),
                                 })}
-                              </span>
+                              </div>
                             )}
                           </div>
-                          {recipe.materials.length > 0 && (
-                            <div className="text-[0.7rem] text-white/45">
-                              {localizeUi("ui.game.gamefitnesspanel.uses", {
-                                materials: recipe.materials
-                                  .map((material) => `${material.count} × ${material.itemName}`)
-                                  .join(", "),
-                              })}
-                            </div>
-                          )}
-                        </div>
-                        <button
-                          className={cn(BUTTON, "shrink-0")}
-                          disabled={crafting !== null || balance(recipe.cost.resource) < recipe.cost.amount}
-                          onClick={() => {
-                            setCrafting(recipe.id);
-                            onCraft(recipe.id)
-                              .then(() =>
-                                toast.success(
-                                  localizeUi("ui.game.gamefitnesspanel.crafted", { item: recipe.itemName }),
-                                ),
-                              )
-                              .catch(fail)
-                              .finally(() => {
-                                setCrafting(null);
-                                void view.refetch();
-                              });
-                          }}
-                        >
-                          {crafting === recipe.id ? (
-                            <Loader2 size={12} className="animate-spin" />
-                          ) : (
-                            localizeUi("ui.game.gamefitnesspanel.cost", {
-                              amount: recipe.cost.amount,
-                              resource: localizeUi(`ui.game.gamefitnesspanel.resource.${recipe.cost.resource}`),
-                            })
-                          )}
-                        </button>
-                      </li>
-                    ))}
+                          <button
+                            className={cn(BUTTON, "shrink-0")}
+                            disabled={crafting !== null || short || balance(recipe.cost.resource) < recipe.cost.amount}
+                            onClick={() => {
+                              setCrafting(recipe.id);
+                              onCraft(recipe.id)
+                                .then(() =>
+                                  toast.success(
+                                    localizeUi("ui.game.gamefitnesspanel.crafted", { item: recipe.itemName }),
+                                  ),
+                                )
+                                .catch(fail)
+                                .finally(() => {
+                                  setCrafting(null);
+                                  void view.refetch();
+                                });
+                            }}
+                          >
+                            {crafting === recipe.id ? (
+                              <Loader2 size={12} className="animate-spin" />
+                            ) : (
+                              localizeUi(`ui.game.gamefitnesspanel.costOf.${recipe.cost.resource}`, {
+                                count: recipe.cost.amount,
+                              })
+                            )}
+                          </button>
+                        </li>
+                      );
+                    })}
                   </ul>
                   <p className="mt-2 text-[0.7rem] text-white/40">
                     {localizeUi("ui.game.gamefitnesspanel.workshopNote")}

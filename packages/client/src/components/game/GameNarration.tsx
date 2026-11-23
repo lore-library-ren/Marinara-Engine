@@ -5441,7 +5441,11 @@ export function GameNarration({
                       </button>
                     )}
                     {onOpenFitness && (
-                      <button onClick={onOpenFitness} className={NARRATION_META_BTN}>
+                      <button
+                        onClick={onOpenFitness}
+                        aria-label={localizeUi("ui.game.gamefitnesspanel.button")}
+                        className={NARRATION_META_BTN}
+                      >
                         <Dumbbell size={12} />
                         <span className="hidden sm:inline">{localizeUi("ui.game.gamefitnesspanel.button")}</span>
                       </button>
@@ -5524,7 +5528,11 @@ export function GameNarration({
                       </button>
                     )}
                     {onOpenFitness && (
-                      <button onClick={onOpenFitness} className={NARRATION_META_BTN}>
+                      <button
+                        onClick={onOpenFitness}
+                        aria-label={localizeUi("ui.game.gamefitnesspanel.button")}
+                        className={NARRATION_META_BTN}
+                      >
                         <Dumbbell size={12} />
                         <span className="hidden sm:inline">{localizeUi("ui.game.gamefitnesspanel.button")}</span>
                       </button>

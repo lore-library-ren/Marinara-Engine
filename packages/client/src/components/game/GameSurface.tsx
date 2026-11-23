@@ -13134,6 +13134,7 @@ function GameSurfaceComponent({
                 onClose={() => setFitnessOpen(false)}
                 getLatestTurnId={() => latestAssistantMsgRef.current?.id ?? null}
                 onRetryTurn={() => void handleRetryTurn()}
+                inventory={inventoryItems}
                 onCraft={(recipeId) =>
                   sendInventory((chatId) =>
                     api.post<{ inventory: GameInventoryStack[]; playerStats?: PlayerStats }>(
