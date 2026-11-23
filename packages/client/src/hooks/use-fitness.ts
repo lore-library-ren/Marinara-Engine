@@ -44,6 +44,8 @@ export interface FitnessChatView {
     unappliedGrants?: FitnessGrant[];
     journal?: Array<{ seq: number; localDate: string | null; kind: string; message: string }>;
   };
+  /** The campaign pack's choices and this game's progress; null when no pack is installed. */
+  campaign?: FitnessCampaignView | null;
   /** The optional DSH agent team for this game. */
   team?: {
     enabled: boolean;
@@ -52,6 +54,48 @@ export interface FitnessChatView {
     engine: boolean;
     last: { at: string; ok: boolean; ms: number | null; unresolved: boolean; error: string | null } | null;
   };
+}
+
+export interface FitnessCampaignCost {
+  resource: "supplies" | "training";
+  amount: number;
+}
+
+export interface FitnessCampaignView {
+  pack: {
+    season: { name: string; premise: string; acts: Array<{ act: number; name: string; summary: string }> };
+    projects: Array<{
+      id: string;
+      name: string;
+      advisor: string;
+      act: number | null;
+      cost: FitnessCampaignCost;
+      order: string;
+      report: string;
+      unlocks: string;
+    }>;
+    recipes: Array<{
+      id: string;
+      name: string;
+      item: string;
+      itemName: string;
+      count: number;
+      cost: FitnessCampaignCost;
+      materials: Array<{ item: string; itemName: string; count: number }>;
+      workshop: string;
+    }>;
+    companions: Array<{ id: string; name: string; summary: string; role: string; training: string }>;
+    missions: Array<{
+      id: string;
+      name: string;
+      act: number | null;
+      kind: string;
+      companions: string[];
+      requires: string[];
+      premise: string;
+    }>;
+  };
+  state: { act: number; missionsDone: string[]; projectsDone: string[]; pending: number };
 }
 
 export const fitnessKeys = {
@@ -122,4 +166,18 @@ export function useFitnessAcceptRestoredLedger(chatId: string) {
 /** Turn the DSH agent team on or off for this game. */
 export function useFitnessTeam(chatId: string) {
   return useFitnessMutation(chatId, (enabled: boolean) => api.post(`/fitness/chats/${chatId}/team`, { enabled }));
+}
+
+/** Order a war-table project from the campaign pack. */
+export function useFitnessWarTable(chatId: string) {
+  return useFitnessMutation(chatId, (projectId: string) =>
+    api.post(`/fitness/chats/${chatId}/war-table`, { id: projectId, idempotencyKey: crypto.randomUUID() }),
+  );
+}
+
+/** Set the current act or mark a mission done. */
+export function useFitnessCampaignProgress(chatId: string) {
+  return useFitnessMutation(chatId, (input: { act?: number; mission?: { id: string; done: boolean } }) =>
+    api.post(`/fitness/chats/${chatId}/campaign`, input),
+  );
 }

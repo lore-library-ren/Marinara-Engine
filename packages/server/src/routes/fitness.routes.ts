@@ -1,7 +1,7 @@
 // Fitness module routes (Lore fitness RPG). The fitness ledger is a separate service that owns
 // activity and rewards; these routes let the Game Mode panel read it, turn the module on for a
-// chat, log a manual check-in and make committed spends (war table, second chances) without
-// going through a narrated turn.
+// chat, log a manual check-in and make committed actions (war-table projects, workshop recipes,
+// second chances, campaign progress) without going through a narrated turn.
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { createChatsStorage } from "../services/storage/chats.storage.js";
@@ -14,6 +14,13 @@ import {
   acceptRestoredLedger,
 } from "../services/fitness/fitness.service.js";
 import { lastTeamTurn, teamDshDir } from "../services/team-turn/index.js";
+import {
+  craftRecipe,
+  orderWarTableProject,
+  readCampaignPack,
+  readCampaignState,
+  updateCampaignProgress,
+} from "../services/fitness/fitness-campaign.service.js";
 
 const CATEGORIES = ["moved", "strength", "mobility", "meal", "hydration", "rest"] as const;
 
@@ -38,6 +45,19 @@ const spendSchema = z
     amount: z.number().int().min(1).max(100),
     purpose: z.string().min(1).max(200),
     detail: z.string().max(1000).optional(),
+  })
+  .strict();
+
+const campaignActionSchema = z
+  .object({ id: z.string().min(1).max(120), idempotencyKey: z.string().min(8).max(200) })
+  .strict();
+const campaignProgressSchema = z
+  .object({
+    act: z.number().int().min(1).max(20).optional(),
+    mission: z
+      .object({ id: z.string().min(1).max(120), done: z.boolean() })
+      .strict()
+      .optional(),
   })
   .strict();
 
@@ -90,6 +110,21 @@ export async function fitnessRoutes(app: FastifyInstance) {
       secondChanceMessageIds: Object.keys(state.secondChances),
       reconciliation: state.reconciliation,
       ledger,
+      // The campaign pack's choices and what this game did with them (war table, workshop, acts).
+      campaign: (() => {
+        const pack = readCampaignPack(meta);
+        if (!pack) return null;
+        const progress = readCampaignState(meta);
+        return {
+          pack,
+          state: {
+            act: progress.act,
+            missionsDone: progress.missionsDone,
+            projectsDone: Object.keys(progress.projects),
+            pending: progress.pending.length,
+          },
+        };
+      })(),
       // The optional DSH agent team for this game (off by default; see the team-turn service).
       team: (() => {
         const dir = teamDshDir();
@@ -137,6 +172,23 @@ export async function fitnessRoutes(app: FastifyInstance) {
   app.post<{ Params: { chatId: string } }>("/chats/:chatId/second-chance", async (req) => {
     const { messageId, idempotencyKey } = secondChanceSchema.parse(req.body);
     return takeSecondChance(app.db, req.params.chatId, messageId, idempotencyKey);
+  });
+
+  app.post<{ Params: { chatId: string } }>("/chats/:chatId/war-table", async (req) => {
+    const { id, idempotencyKey } = campaignActionSchema.parse(req.body);
+    const ordered = await orderWarTableProject(app.db, req.params.chatId, id, idempotencyKey);
+    return { ...ordered, view: await chatView(req.params.chatId) };
+  });
+
+  app.post<{ Params: { chatId: string } }>("/chats/:chatId/craft", async (req) => {
+    const { id, idempotencyKey } = campaignActionSchema.parse(req.body);
+    const crafted = await craftRecipe(app.db, req.params.chatId, id, idempotencyKey);
+    return { ...crafted, view: await chatView(req.params.chatId) };
+  });
+
+  app.post<{ Params: { chatId: string } }>("/chats/:chatId/campaign", async (req) => {
+    await updateCampaignProgress(app.db, req.params.chatId, campaignProgressSchema.parse(req.body));
+    return chatView(req.params.chatId);
   });
 
   app.post<{ Params: { chatId: string } }>("/chats/:chatId/accept-restored-ledger", async (req, reply) => {

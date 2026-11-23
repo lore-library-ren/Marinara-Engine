@@ -30,6 +30,7 @@ import { createCharactersStorage } from "../storage/characters.storage.js";
 import { createChatsStorage } from "../storage/chats.storage.js";
 import { createGameDicePoolsStorage } from "../storage/game-dice-pools.storage.js";
 import { FitnessLedgerError, fitnessLedger } from "./fitness-ledger-client.js";
+import { campaignAfterLock, campaignFactLines } from "./fitness-campaign.service.js";
 import type { FitnessCharacter, FitnessGrant, FitnessJournalEntry } from "./fitness-ledger-client.js";
 
 /** Sheet field ids the module writes; an Inquisition-style ruleset declares these to show them. */
@@ -281,6 +282,8 @@ export function composeFitnessFacts(
   playerCard: string | null,
   entries: FitnessJournalEntry[],
   previousLevel: number | null,
+  /** The campaign pack's lines: story state, then committed war-table and workshop results. */
+  campaign: string[] = [],
 ): string {
   const lines = entries
     .filter((entry) => FACT_KINDS.has(entry.kind) && !entry.message.startsWith("This also supports"))
@@ -298,6 +301,7 @@ export function composeFitnessFacts(
     characterLine(character, playerCard),
     shown.length ? "Since the last turn:" : "Nothing new from the ledger since the last turn.",
     ...shown,
+    ...campaign,
     "</fitness_facts>",
   ].join("\n");
 }
@@ -326,7 +330,15 @@ export async function prepareFitnessTurnFacts(
     return null;
   }
   if (!sync) return null;
-  const facts = composeFitnessFacts(sync.character, sync.playerCard, entries, state.character?.level ?? null);
+  const reloaded = await loadChat(db, chatId);
+  const campaign = campaignFactLines(reloaded?.meta ?? loaded.meta);
+  const facts = composeFitnessFacts(
+    sync.character,
+    sync.playerCard,
+    entries,
+    state.character?.level ?? null,
+    campaign.lines,
+  );
   if (!userMessageId) return facts;
 
   const toSeq = entries.reduce((max, entry) => Math.max(max, entry.seq), state.journalCursor);
@@ -345,7 +357,11 @@ export async function prepareFitnessTurnFacts(
     };
     const keys = Object.keys(turns);
     for (const key of keys.slice(0, Math.max(0, keys.length - MAX_LOCKED_TURNS))) delete turns[key];
-    return { fitness: { ...fresh, turns, journalCursor: Math.max(fresh.journalCursor, toSeq) } };
+    return {
+      fitness: { ...fresh, turns, journalCursor: Math.max(fresh.journalCursor, toSeq) },
+      // The war-table and workshop results this turn reported are now locked into it.
+      ...campaignAfterLock(current, campaign.pendingIds),
+    };
   });
   return locked;
 }

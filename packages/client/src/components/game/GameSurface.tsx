@@ -13134,6 +13134,14 @@ function GameSurfaceComponent({
                 onClose={() => setFitnessOpen(false)}
                 getLatestTurnId={() => latestAssistantMsgRef.current?.id ?? null}
                 onRetryTurn={() => void handleRetryTurn()}
+                onCraft={(recipeId) =>
+                  sendInventory((chatId) =>
+                    api.post<{ inventory: GameInventoryStack[]; playerStats?: PlayerStats }>(
+                      `/fitness/chats/${chatId}/craft`,
+                      { id: recipeId, idempotencyKey: crypto.randomUUID() },
+                    ),
+                  )
+                }
               />
 
               {/* Inventory overlay */}
