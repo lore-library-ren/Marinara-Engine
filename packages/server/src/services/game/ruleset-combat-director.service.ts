@@ -216,7 +216,15 @@ export function createRulesetFight(input: RulesetFightSeed): RulesetFightSeedRes
     const key = normalizeCharacterLookupName(member.name);
     const build = builds.get(key);
     if (!build) {
-      return { ok: false, error: `${member.name} has no ruleset sheet, so this fight cannot read their numbers.` };
+      // The player has to be in their own fight. An ally the Game Master named who has no sheet
+      // (an extra in the scene, a companion this game never gave numbers) stays in the story and out
+      // of the fight, and the fight says so, rather than refusing the whole fight.
+      const isPlayer = !!input.playerName && normalizeCharacterLookupName(input.playerName) === key;
+      if (isPlayer || input.party.length === 1) {
+        return { ok: false, error: `${member.name} has no ruleset sheet, so this fight cannot read their numbers.` };
+      }
+      adjustments.push(`${member.name} has no ruleset sheet, so they stay out of this fight.`);
+      continue;
     }
     combatants.push({
       id: member.id,

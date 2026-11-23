@@ -286,6 +286,24 @@ async function loadFightCatalogs(
   return catalogs;
 }
 
+/** The card name a party member is fighting as: their own when a card has it, else the one card whose
+ *  name's words all appear in theirs or whose words theirs all appear in, else their own unchanged. */
+function partyCardName(cardNames: string[], name: string): string {
+  const words = (value: string) => normalizeCharacterLookupName(value).split(/\s+/).filter(Boolean);
+  const mine = words(name);
+  if (
+    !mine.length ||
+    cardNames.some((card) => normalizeCharacterLookupName(card) === normalizeCharacterLookupName(name))
+  )
+    return name;
+  const fits = cardNames.filter((card) => {
+    const theirs = words(card);
+    if (!theirs.length) return false;
+    return theirs.every((w) => mine.includes(w)) || mine.every((w) => theirs.includes(w));
+  });
+  return fits.length === 1 ? fits[0]! : name;
+}
+
 export async function combatDirectorRoutes(
   app: FastifyInstance,
   options: { chooseBoss?: typeof chooseGmCombatOption } = {},
@@ -772,6 +790,15 @@ export async function combatDirectorRoutes(
         // under that line's name, or the name it was shown by, or its own name. The ruleset's items do
         // what their `use` says, worked out here rather than taken from the screen, and one with no use
         // is not offered; the rest do what a model guessed, unless the ruleset turns them off.
+        // A party member the Game Master or the scene named more fully or more briefly than their card
+        // ("Cassandra Pentaghast" for the card "Cassandra") takes the card's own name, when exactly one
+        // card fits, so their sheet, their bag and their saved fight state are all found under it.
+        if (input.style === "ruleset") {
+          const cardNames = (
+            Array.isArray(meta.gameCharacterCards) ? (meta.gameCharacterCards as Array<Record<string, unknown>>) : []
+          ).flatMap((card) => (typeof card?.name === "string" && card.name.trim() ? [card.name.trim()] : []));
+          for (const member of input.party) member.name = partyCardName(cardNames, member.name);
+        }
         const fightItems = await loadGameFightItems(app.db, meta, input.itemEffects);
         const state = createCombatDirector({
           ...input,
@@ -850,6 +877,9 @@ export async function combatDirectorRoutes(
             bestiary: await loadBestiary(resolved.packageId, definition, proposedSheetLists(definition, input.enemies)),
           });
           if (!built.ok) return reply.code(400).send({ error: built.error });
+          // An ally the fight left out (no sheet) is not shown fighting either.
+          const fighting = new Set(built.fight.encounter.combatants.map((combatant) => combatant.id));
+          state.party = state.party.filter((member) => fighting.has(member.id));
           state.rulesetFight = built.fight;
           syncRulesetCombatants(definition, state);
           state.stage = rulesetDirectorStage(state);

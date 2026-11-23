@@ -60,12 +60,17 @@ export function DirectedCombatUI(props: Props) {
   const defenseLabel = definition ? rulesetValueLabel(definition, definition.combat?.defense) : "";
   if (loading || !s)
     return (
-      <div className="flex h-full items-center justify-center p-4 text-[var(--foreground)]" role="status">
+      <div className="flex h-full flex-wrap items-center justify-center p-4 text-[var(--foreground)]" role="status">
         {error ? t("game.combat.director.error") : t("game.combat.director.loading")}
         {error && (
           <button onClick={() => void refresh()} className="ml-3 min-h-11 px-3">
             {t("game.combat.director.retry")}
           </button>
+        )}
+        {/* Why the server would not build the fight, in its own words, so the player is not left
+            guessing; Previous Turn beside the battle is the way back to the story. */}
+        {error instanceof Error && error.message && (
+          <p className="mt-2 w-full text-center text-sm opacity-70">{error.message}</p>
         )}
       </div>
     );

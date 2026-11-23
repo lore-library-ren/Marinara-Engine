@@ -927,6 +927,14 @@ export function combatSkillsFromSheet(value: unknown): Combatant["skills"] {
   return skills.length > 0 ? skills : undefined;
 }
 
+/** The level a ruleset sheet on the card gives (the fitness module writes it from the journal), which
+ *  the battle shows ahead of the Engine's own stats; null when the card has no such sheet. */
+function rulesetSheetLevel(card: unknown): number | null {
+  const level = (card as { rulesetSheet?: { build?: { fields?: Record<string, unknown> } } } | null | undefined)
+    ?.rulesetSheet?.build?.fields?.level;
+  return typeof level === "number" && Number.isFinite(level) && level >= 1 ? level : null;
+}
+
 export function findGameCombatCard(
   cards: StoredGameCombatCard[],
   targetName: string,
@@ -1041,7 +1049,11 @@ export function generatedPartyMemberToCombatant(
   const hp = Math.max(0, Math.min(maxHp, readCombatNumber(cardHp?.value) ?? generatedHp));
   const level = Math.max(
     1,
-    Math.round(readGameCardAttribute(gameCard, "level", "lvl") ?? combatLevelFromHp(maxHp, fallbackLevel)),
+    Math.round(
+      rulesetSheetLevel(gameCard) ??
+        readGameCardAttribute(gameCard, "level", "lvl") ??
+        combatLevelFromHp(maxHp, fallbackLevel),
+    ),
   );
   const mana = readGameCardPool(gameCard, "mp", "mana", "magic points", "energy");
   const element = member.attacks?.find((attack) => attack.element)?.element;
@@ -9708,12 +9720,7 @@ function GameSurfaceComponent({
           return null;
         };
         const levelStat = findStat(stats, ["level", "lvl"]);
-        // A ruleset sheet with a level field (the fitness module writes it from the journal) is the
-        // level the battle shows, ahead of the Engine's own stats.
-        const sheetLevel = readNumeric(
-          (gameCard as { rulesetSheet?: { build?: { fields?: Record<string, unknown> } } } | null)?.rulesetSheet?.build
-            ?.fields?.level,
-        );
+        const sheetLevel = rulesetSheetLevel(gameCard);
         const pLevel = Math.max(
           1,
           Math.round(sheetLevel ?? attributeValue("level", "lvl") ?? levelStat?.value ?? sessionNumber ?? 5),

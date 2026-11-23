@@ -12,6 +12,9 @@ for (const attributes of [
 }
 assert.equal(parseGmTags(`[combat: enemies="Goblin" allies=none]`).combatEncounter?.allies, null);
 assert.equal(parseGmTags(`[combat: Goblin:2]`).combatEncounter?.enemies[0]?.level, 2);
+// Other attributes with no enemies= name nobody: no opponent called `location="Courtyard" | turn=1`.
+assert.equal(parseGmTags(`[combat: location="Skyhold Courtyard" | turn=1]`).combatEncounter, null);
+assert.equal(parseGmTags(`[combat: Venatori Gladiator, Venatori Spellbinder]`).combatEncounter?.enemies.length, 2);
 
 // No equals sign: the old matcher retries the entire remaining word at each
 // offset. Keep a generous linear budget, far below the old quadratic runtime.

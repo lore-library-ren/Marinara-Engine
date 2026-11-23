@@ -30,7 +30,13 @@ import { createCharactersStorage } from "../storage/characters.storage.js";
 import { createChatsStorage } from "../storage/chats.storage.js";
 import { createGameDicePoolsStorage } from "../storage/game-dice-pools.storage.js";
 import { FitnessLedgerError, fitnessLedger } from "./fitness-ledger-client.js";
-import { campaignAfterLock, campaignFactLines, talentsUnlocked } from "./fitness-campaign.service.js";
+import {
+  campaignAfterLock,
+  campaignCompanionNames,
+  campaignFactLines,
+  readCampaignState,
+  talentsUnlocked,
+} from "./fitness-campaign.service.js";
 import type { FitnessCharacter, FitnessGrant, FitnessJournalEntry } from "./fitness-ledger-client.js";
 
 /** Sheet field ids the module writes; an Inquisition-style ruleset declares these to show them. */
@@ -196,29 +202,60 @@ export async function syncFitnessProjection(db: DB, chatId: string): Promise<Fit
                 .toLowerCase() === name.toLowerCase(),
           )
         : -1;
-      if (index >= 0) {
-        const card = cards[index]!;
-        const sheet = (card.rulesetSheet && typeof card.rulesetSheet === "object" ? card.rulesetSheet : {}) as Record<
+      let campaignState = readCampaignState(current);
+      let campaignChanged = false;
+      const next = [...cards];
+      let cardsChanged = false;
+      const sheetOf = (card: Record<string, unknown>) =>
+        (card.rulesetSheet && typeof card.rulesetSheet === "object" ? card.rulesetSheet : {}) as Record<
           string,
           unknown
         >;
+      if (index >= 0) {
+        const card = cards[index]!;
+        const sheet = sheetOf(card);
         const build = { ...emptyBuild(), ...((sheet.build as Record<string, unknown>) ?? {}) };
         const fields = { ...((build.fields as Record<string, unknown>) ?? {}) };
         const changed = FITNESS_SHEET_FIELDS.some((id) => fields[id] !== values[id]);
         const nextBuild = { ...build, fields: { ...fields, ...values } };
         // Talents the level now reaches go on the sheet, and the next turn's facts announce them.
-        const unlocked = talentsUnlocked(current, nextBuild, character.level);
+        const unlocked = talentsUnlocked(current, nextBuild, character.level, campaignState);
         if (unlocked) {
           nextBuild.lists = unlocked.lists;
-          patch.fitnessCampaignState = unlocked.state;
+          campaignState = unlocked.state;
+          campaignChanged = true;
         }
         if (changed || unlocked) {
-          const next = [...cards];
           next[index] = { ...card, rulesetSheet: { ...sheet, v: Number(sheet.v) || 1, build: nextBuild } };
-          patch.gameCharacterCards = next;
+          cardsChanged = true;
         }
         playerCard = String(card.name);
       }
+      // The pack's companions train alongside the Inquisitor: their sheets keep the same level, and
+      // their class talents come with it, quietly.
+      const companions = campaignCompanionNames(current);
+      cards.forEach((card, i) => {
+        if (i === index) return;
+        const cardName = String(card?.name ?? "").trim();
+        if (!companions.has(cardName.toLowerCase())) return;
+        const sheet = sheetOf(card);
+        if (!sheet.build) return;
+        const build = { ...emptyBuild(), ...(sheet.build as Record<string, unknown>) };
+        const fields = { ...((build.fields as Record<string, unknown>) ?? {}) };
+        const nextBuild = { ...build, fields: { ...fields, level: character.level } };
+        const unlocked = talentsUnlocked(current, nextBuild, character.level, campaignState, cardName);
+        if (unlocked) {
+          nextBuild.lists = unlocked.lists;
+          campaignState = unlocked.state;
+          campaignChanged = true;
+        }
+        if (fields.level !== character.level || unlocked) {
+          next[i] = { ...card, rulesetSheet: { ...sheet, v: Number(sheet.v) || 1, build: nextBuild } };
+          cardsChanged = true;
+        }
+      });
+      if (cardsChanged) patch.gameCharacterCards = next;
+      if (campaignChanged) patch.fitnessCampaignState = campaignState;
       patch.fitness = { ...state, character, playerCard, lastSyncAt: new Date().toISOString(), lastSyncError: null };
       return patch;
     });

@@ -177,11 +177,14 @@ function parseCombatAllies(raw: string | undefined): string[] | null | undefined
 
 function parseCombatEncounter(body: string): CombatEncounterTag | null {
   const attributes = parseTagAttributes(body);
-  const raw = attributes.get("enemies") ?? body;
+  // Without enemies=, the body is the simplified list of names, unless it is other attributes
+  // (`location="Courtyard" | turn=1`): those name nobody, and a fight built from them would have an
+  // opponent called by that text. No encounter then, as for a tag that names no one.
+  const raw = attributes.get("enemies") ?? (attributes.size > 0 ? "" : body);
   const enemyEntries = raw
     .split(",")
     .map((entry) => entry.trim())
-    .filter(Boolean);
+    .filter((entry) => entry && !/[=|]/.test(entry));
   const enemies: CombatEncounterTag["enemies"] = [];
 
   for (const entry of enemyEntries) {

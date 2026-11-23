@@ -55,7 +55,15 @@ export interface CampaignPack {
   season: { name: string; premise: string; acts: Array<{ act: number; name: string; summary: string }> };
   projects: CampaignProject[];
   recipes: CampaignRecipe[];
-  companions: Array<{ id: string; name: string; summary: string; role: string; training: string }>;
+  companions: Array<{
+    id: string;
+    name: string;
+    /** The name of the companion's game card, where it differs from `name` ("Cassandra"). */
+    cardName?: string;
+    summary: string;
+    role: string;
+    training: string;
+  }>;
   missions: Array<{
     id: string;
     name: string;
@@ -173,14 +181,18 @@ const pendingWith = (state: FitnessCampaignState, entry: CampaignPending) =>
 
 /**
  * The talents a sheet gains at this level: each class talent of the pack's progression whose level is
- * reached and that was never granted before. The rows are written as the sheet's catalog picker
- * writes them (`_catalog` marks the entry), so a ruleset fight reads what each does from the
- * catalog's own mechanics. Returns null when nothing is new.
+ * reached and that was never granted to this owner before. The rows are written as the sheet's
+ * catalog picker writes them (`_catalog` marks the entry), so a ruleset fight reads what each does
+ * from the catalog's own mechanics. The player's (owner null) are announced once in the next turn's
+ * locked facts; a companion's are granted quietly, recorded as `<name>/<talent>`. Returns null when
+ * nothing is new.
  */
 export function talentsUnlocked(
   meta: Record<string, unknown>,
   build: Record<string, unknown>,
   level: number,
+  state: FitnessCampaignState,
+  owner: string | null = null,
 ): { lists: Record<string, unknown>; state: FitnessCampaignState } | null {
   const progression = readCampaignPack(meta)?.progression;
   if (!progression?.talents?.length) return null;
@@ -189,12 +201,12 @@ export function talentsUnlocked(
     .trim()
     .toLowerCase();
   if (!klass) return null;
-  const state = readCampaignState(meta);
+  const key = (id: string) => (owner ? `${owner}/${id}` : id);
   const granted = new Set(state.talentsGranted);
   const lists = { ...((build.lists ?? {}) as Record<string, unknown>) };
   const held = (list: string) => (Array.isArray(lists[list]) ? (lists[list] as Array<Record<string, unknown>>) : []);
   const fresh = progression.talents.filter(
-    (talent) => talent.classes.includes(klass) && talent.level <= level && !granted.has(talent.id),
+    (talent) => talent.classes.includes(klass) && talent.level <= level && !granted.has(key(talent.id)),
   );
   if (!fresh.length) return null;
   const at = new Date().toISOString();
@@ -205,6 +217,7 @@ export function talentsUnlocked(
     if (!held(talent.list).some((row) => row._catalog === mark)) {
       lists[talent.list] = [...held(talent.list), { ...talent.values, _catalog: mark }];
     }
+    if (owner) continue;
     const notes = typeof talent.values.notes === "string" ? ` ${talent.values.notes}` : "";
     pending = pendingWith(
       { ...state, pending },
@@ -213,8 +226,13 @@ export function talentsUnlocked(
   }
   return {
     lists,
-    state: { ...state, pending, talentsGranted: [...state.talentsGranted, ...fresh.map((talent) => talent.id)] },
+    state: { ...state, pending, talentsGranted: [...state.talentsGranted, ...fresh.map((talent) => key(talent.id))] },
   };
+}
+
+/** The names of the pack's companions, lowercased, whose cards follow the Inquisitor's level. */
+export function campaignCompanionNames(meta: Record<string, unknown>): Set<string> {
+  return new Set((readCampaignPack(meta)?.companions ?? []).map((c) => (c.cardName ?? c.name).trim().toLowerCase()));
 }
 
 /** Order a war-table project: spend its cost in the ledger, then record it and its report. */
