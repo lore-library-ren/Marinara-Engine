@@ -113,8 +113,15 @@ test("a reply waits for the narration mode it was sent under", async ({ page, re
 
     releaseModeSave();
     await expect.poll(() => prompts.length).toBe(2);
-    expect(prompts[0]).toContain("Respond ONLY as Joe Smith.");
-    expect(prompts[1]).toContain("Respond ONLY as Jane Doe.");
+    expect(prompts[0]).toContain("This is Joe Smith's turn in a group roleplay.");
+    expect(prompts[1]).toContain("This is Jane Doe's turn in a group roleplay.");
+    const speakerNames = section.getByRole("checkbox", { name: /Name Prefix History/ });
+    const speakerNamesLabel = section.getByText("Name Prefix History", { exact: true });
+    await expect(speakerNames).toBeChecked();
+    await speakerNamesLabel.click();
+    await expect(speakerNames).not.toBeChecked();
+    await speakerNamesLabel.click();
+    await expect(speakerNames).toBeChecked();
   } finally {
     for (const path of resources) await request.delete(path).catch(() => undefined);
     await new Promise<void>((resolve) => provider.close(() => resolve()));

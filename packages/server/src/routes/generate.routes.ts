@@ -424,6 +424,7 @@ import {
   formatConversationInstructionsForWrap,
   extractFileAttachmentInputs,
   buildGenerationGuideInstruction,
+  buildRoleplayGroupTurnInstruction,
   findInventoryTrackerAcquisitions,
   buildUserMessageRegenerationPromptFromSource,
   buildLockedPlayerStatsArrayPatch,
@@ -2777,7 +2778,7 @@ export async function generateRoutes(app: FastifyInstance, options: GenerateRout
           characterIds.length > 1 &&
           chatMode !== "game" &&
           promptGroupChatMode === "individual" &&
-          (chatMode === "conversation" || chatMeta.groupSpeakerNamesInHistory === true);
+          (chatMode === "conversation" || chatMeta.groupSpeakerNamesInHistory !== false);
         const promptMacroContext = await buildPromptMacroContext({
           db: app.db,
           characterIds: promptCharacterIds,
@@ -4352,7 +4353,14 @@ export async function generateRoutes(app: FastifyInstance, options: GenerateRout
         }
 
         if (isSceneChat) {
-          injectSceneContextMessages({ messages: finalMessages, chatMetadata: chatMeta, charInfo, personaName });
+          injectSceneContextMessages({
+            messages: finalMessages,
+            chatMetadata: chatMeta,
+            charInfo,
+            personaName,
+            individualGroupTurns:
+              groupGenerationMode === "individual" && chatMeta.groupTurnPromptEnabled !== false && !input.impersonate,
+          });
         }
 
         let canonicalGamePartyNames: string[] = [];
@@ -7902,11 +7910,18 @@ export async function generateRoutes(app: FastifyInstance, options: GenerateRout
           }
 
           const prepareProviderMessages = (messages: ChatMessage[]): ChatMessage[] => {
-            return postProcessMessages(messages, {
-              ...parseStoredGenerationParameters(resolvedPreset?.parameters),
-              ...providerRuntime.connectionParams,
-              ...providerRuntime.chatParams,
-            });
+            return postProcessMessages(
+              messages,
+              {
+                ...parseStoredGenerationParameters(resolvedPreset?.parameters),
+                ...providerRuntime.connectionParams,
+                ...providerRuntime.chatParams,
+              },
+              {
+                labelSystemInstructions:
+                  chatMode === "roleplay" && isGroupChat && usesIndividualGroupGeneration && !input.impersonate,
+              },
+            );
           };
 
           let advancedMemoryReceipt: AdvancedMemoryReceipt | undefined;
@@ -10661,8 +10676,10 @@ export async function generateRoutes(app: FastifyInstance, options: GenerateRout
         // are declared above the follow-up loop so they survive iterations.)
 
         const generationGuideInstruction = buildGenerationGuideInstruction(input.generationGuide, promptMacroContext);
-        const buildRoleplayCharacterInstruction = (charName: string) =>
-          groupTurnPromptEnabled && chatMode === "roleplay" ? `Respond ONLY as ${charName}.` : null;
+        const buildRoleplayCharacterInstruction = (charName: string, inviteeNames: string[] = []) =>
+          groupTurnPromptEnabled && chatMode === "roleplay"
+            ? buildRoleplayGroupTurnInstruction(charName, inviteeNames)
+            : null;
 
         const mergedSpeaksOnlyTarget =
           !isGroupChat || Boolean(regenGroupChatIndividual) || mentionedConversationCharacters.length === 1;
@@ -10750,15 +10767,19 @@ export async function generateRoutes(app: FastifyInstance, options: GenerateRout
               data: { characterId: charId, characterName: charName, index: ci },
             });
 
-            // Conversation puts its short turn instruction in Output Format.
-            // Keep the established Roleplay instruction placement unchanged.
-            const charInstruction = buildRoleplayCharacterInstruction(charName);
+            // Other available members can be invited, but a speaker never gets a second turn.
+            const visited = new Set(respondingCharIds.slice(0, ci + 1));
+            const inviteeNames = routeCharacterMentions
+              ? availableGroupCharacters
+                  .filter((character) => !visited.has(character.id))
+                  .map((character) => character.name)
+              : [];
+            const charInstruction = buildRoleplayCharacterInstruction(charName, inviteeNames);
             const messagesWithInstruction = [...runningMessages];
-            // Add as a system message at the end (just before any trailing user message)
             if (charInstruction) {
-              messagesWithInstruction.push({ role: "system", content: charInstruction });
+              messagesWithInstruction.push({ role: "system", content: charInstruction, contextKind: "injection" });
             }
-            if (routeCharacterMentions && groupTurnPromptEnabled) {
+            if (routeCharacterMentions && groupTurnPromptEnabled && chatMode === "conversation") {
               messagesWithInstruction.push({
                 role: "system",
                 contextKind: "injection",
@@ -10923,7 +10944,7 @@ export async function generateRoutes(app: FastifyInstance, options: GenerateRout
             const targetCharName = charInfo.find((c) => c.id === targetCharId)?.name ?? "Character";
             const charInstruction = buildRoleplayCharacterInstruction(targetCharName);
             if (charInstruction) {
-              sentMessages.push({ role: "system", content: charInstruction });
+              sentMessages.push({ role: "system", content: charInstruction, contextKind: "injection" });
             }
           }
 

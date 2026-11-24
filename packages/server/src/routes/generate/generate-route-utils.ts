@@ -82,6 +82,23 @@ export type SpeakerPrefixMessage = SimpleMessage & {
 };
 export type StoredGenerationParameters = Partial<GenerationParameters>;
 
+/** Describe one separately generated character reply without implying the rest of the cast disappears. */
+export function buildRoleplayGroupTurnInstruction(characterName: string, inviteeNames: string[] = []): string {
+  const instruction = [
+    `<group_turn>`,
+    `This is ${characterName}'s turn in a group roleplay. Write ${characterName}'s dialogue, actions, decisions, and private thoughts.`,
+    `Other group members remain in the scene and can be addressed or observed. Do not write their new dialogue, actions, decisions, or private thoughts; they have separate turns. Supporting NPCs may participate when appropriate.`,
+    `Follow this turn assignment when earlier instructions describe the whole cast. Continue from the latest scene event, including a group member's preceding reply.`,
+  ];
+  if (inviteeNames.length > 0) {
+    instruction.push(
+      `To invite another available character's separate reply, include their exact @Name naturally in your response, for example @${inviteeNames[0]}. Do not write their reply. Each character can reply at most once in this group turn.`,
+    );
+  }
+  instruction.push(`</group_turn>`);
+  return instruction.join("\n");
+}
+
 export function hasProviderMessagePayload(message: {
   content: string;
   images?: unknown[];
@@ -695,7 +712,10 @@ function appendPromptMessageContent(target: PromptRoleMessage, source: PromptRol
  * Depth injections follow the same rule because they are also inserted at an
  * exact history position.
  */
-export function appendNonLeadingSystemMessagesToLastUser<T extends PromptRoleMessage>(messages: T[]): T[] {
+export function appendNonLeadingSystemMessagesToLastUser<T extends PromptRoleMessage>(
+  messages: T[],
+  options: { labelSystemInstructions?: boolean } = {},
+): T[] {
   const result: T[] = [];
   let pastLeadingSystem = false;
   let lastUserIndex = -1;
@@ -710,7 +730,14 @@ export function appendNonLeadingSystemMessagesToLastUser<T extends PromptRoleMes
     }
 
     if (cloned.role === "system") {
-      const converted = { ...cloned, role: "user" as const };
+      const converted = {
+        ...cloned,
+        role: "user" as const,
+        content:
+          options.labelSystemInstructions && cloned.contextKind !== "history"
+            ? `<system_instruction>\n${cloned.content}\n</system_instruction>`
+            : cloned.content,
+      };
       if (cloned.contextKind === "history" || cloned.contextKind === "injection") {
         result.push(converted as T);
         lastUserIndex = result.length - 1;
@@ -736,10 +763,11 @@ export function appendNonLeadingSystemMessagesToLastUser<T extends PromptRoleMes
 export function postProcessMessages(
   messages: ChatMessage[],
   parameters: Pick<StoredGenerationParameters, "strictRoleFormatting" | "singleUserMessage"> = {},
+  options: { labelSystemInstructions?: boolean } = {},
 ): ChatMessage[] {
   const single = parameters.singleUserMessage === true;
   const apply = parameters.strictRoleFormatting !== false && !single;
-  const source = apply ? appendNonLeadingSystemMessagesToLastUser(messages) : messages;
+  const source = apply ? appendNonLeadingSystemMessagesToLastUser(messages, options) : messages;
   const result: ChatMessage[] = [];
   let leadingSystem = true;
   for (const original of source) {

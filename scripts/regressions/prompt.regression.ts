@@ -1823,8 +1823,8 @@ const cases: RegressionCase[] = [
       for (const source of [generateRouteSource, dryRunRouteSource]) {
         assert.match(
           source,
-          /\(chatMode === "conversation" \|\| chatMeta\.groupSpeakerNamesInHistory === true\)/u,
-          "individual Conversation groups should always identify speakers in model-visible history",
+          /\(chatMode === "conversation" \|\| chatMeta\.groupSpeakerNamesInHistory !== false\)/u,
+          "individual Roleplay groups identify speakers unless explicitly disabled",
         );
       }
       assert.match(
@@ -10793,6 +10793,19 @@ Use HTML sparingly and diegetically. Do not replace normal prose/dialogue unless
       assert.doesNotMatch(scoped[0]?.content ?? "", /Pantalone card only\./u);
       assert.equal(scoped[1]?.role, "user");
       assert.match(scoped[1]?.content ?? "", /Pantalone spoke earlier/u);
+
+      const inactiveTarget = scopeIndividualGroupMessagesForTarget(
+        [
+          { role: "system", content: "Dottore depth", contextKind: "injection", promptOwnerCharacterId: "dottore" },
+          { role: "system", content: "Pantalone depth", contextKind: "injection", promptOwnerCharacterId: "pantalone" },
+        ],
+        "pantalone",
+        [{ id: "dottore", name: "Dottore" }],
+      );
+      assert.deepEqual(
+        inactiveTarget.map((message) => message.content),
+        ["Pantalone depth"],
+      );
     },
   },
   {

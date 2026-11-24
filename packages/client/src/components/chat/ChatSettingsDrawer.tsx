@@ -6594,16 +6594,16 @@ export function ChatSettingsDrawer({
                     <SettingsSwitch
                       label={localizeUi("ui.chat.chatsettingsdrawer.namePrefixHistory")}
                       description={
-                        metadata.groupSpeakerNamesInHistory === true
+                        metadata.groupSpeakerNamesInHistory !== false
                           ? localizeUi("ui.chat.chatsettingsdrawer.historyTurnsAreSentAsNameMessageBeforeMerged")
                           : localizeUi("ui.chat.chatsettingsdrawer.historyTurnsKeepTheirStoredTextBeforeRoleMerging")
                       }
-                      checked={metadata.groupSpeakerNamesInHistory === true}
+                      checked={metadata.groupSpeakerNamesInHistory !== false}
                       onChange={(checked) => updateMeta.mutate({ id: chat.id, groupSpeakerNamesInHistory: checked })}
                       labelPosition="start"
                       className={cn(
                         "justify-between rounded-md px-3 py-2.5 text-left",
-                        metadata.groupSpeakerNamesInHistory === true
+                        metadata.groupSpeakerNamesInHistory !== false
                           ? "bg-[var(--primary)]/10 ring-1 ring-[var(--primary)]/30"
                           : "bg-[var(--secondary)] hover:bg-[var(--accent)]",
                       )}

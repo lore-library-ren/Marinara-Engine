@@ -297,6 +297,8 @@ export interface ChatMLMessage {
   name?: string;
   /** Internal speaker identity for group chat history role scoping. */
   characterId?: string | null;
+  /** Character whose card supplied this instruction; removed before provider requests. */
+  promptOwnerCharacterId?: string;
   /** Internal Roleplay audience filter. Removed before messages reach a provider. */
   hiddenFromAICharacterIds?: string[];
   /** Internal per-character Roleplay context boundary. Removed before messages reach a provider. */

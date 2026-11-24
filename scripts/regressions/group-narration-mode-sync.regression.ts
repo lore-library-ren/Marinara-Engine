@@ -25,14 +25,19 @@ const { createPromptsStorage } = await import("../../packages/server/src/service
 const { characterDataSchema, normalizeGroupChatMode } = await import("../../packages/shared/dist/index.js");
 
 const prompts: string[] = [];
+const repliesToSend: string[] = [];
 const provider = createServer(async (request, response) => {
   const chunks: Buffer[] = [];
   for await (const chunk of request) chunks.push(Buffer.from(chunk));
   const { messages } = JSON.parse(Buffer.concat(chunks).toString()) as { messages: Array<{ content: string }> };
+  assert(
+    !JSON.stringify(messages).includes("promptOwnerCharacterId"),
+    "internal card ownership never reaches a provider",
+  );
   prompts.push(messages.map((message) => message.content).join("\n"));
   response.writeHead(200, { "content-type": "text/event-stream" });
   response.end(
-    `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: "A reply." }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`,
+    `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: repliesToSend.shift() ?? "A reply." }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`,
   );
 });
 const db = await getDB();
@@ -57,8 +62,22 @@ try {
   });
   assert(connection);
   const characters = createCharactersStorage(db);
-  const joe = await characters.create(characterDataSchema.parse({ name: "Joe Smith", description: "JOE_CARD" }));
-  const jane = await characters.create(characterDataSchema.parse({ name: "Jane Doe", description: "JANE_CARD" }));
+  const joe = await characters.create(
+    characterDataSchema.parse({
+      name: "Joe Smith",
+      description: "JOE_CARD",
+      post_history_instructions: "JOE_POST_HISTORY",
+      extensions: { depth_prompt: { prompt: "JOE_DEPTH_INSTRUCTION", depth: 2, role: "system" } },
+    }),
+  );
+  const jane = await characters.create(
+    characterDataSchema.parse({
+      name: "Jane Doe",
+      description: "JANE_CARD",
+      post_history_instructions: "JANE_POST_HISTORY",
+      extensions: { depth_prompt: { prompt: "JANE_DEPTH_INSTRUCTION", depth: 2, role: "system" } },
+    }),
+  );
   assert(joe && jane);
   const presets = createPromptsStorage(db);
   const preset = await presets.create({ name: "Narration fixture", parameters: { maxTokens: 256 }, wrapFormat: "xml" });
@@ -106,7 +125,7 @@ try {
     return prompts.slice(start).filter((prompt) => !prompt.includes("hidden response orchestrator"));
   };
   const identity = (prompt: string) => prompt.match(/You are ([^.]+)\./u)?.[1];
-  const turn = (prompt: string) => prompt.match(/Respond ONLY as ([^.]+)\./u)?.[1];
+  const turn = (prompt: string) => prompt.match(/This is (.+?)'s turn in a group roleplay\./u)?.[1];
   const expectMode = (mode: string, replies: string[], label: string) => {
     assert(replies.length > 0, `${label}: a reply was generated`);
     if (mode === "merged") {
@@ -117,11 +136,25 @@ try {
         replies[0]!.includes("JOE_CARD") && replies[0]!.includes("JANE_CARD"),
         `${label}: Merged context carries the whole cast`,
       );
+      for (const marker of [
+        "JOE_DEPTH_INSTRUCTION",
+        "JANE_DEPTH_INSTRUCTION",
+        "JOE_POST_HISTORY",
+        "JANE_POST_HISTORY",
+      ]) {
+        assert(replies[0]!.includes(marker), `${label}: Merged keeps ${marker}`);
+      }
       return;
     }
     for (const reply of replies) {
       assert(turn(reply), `${label}: Individual names the speaker`);
       assert.equal(identity(reply), turn(reply), `${label}: Individual identity matches its turn`);
+      const own = turn(reply) === "Joe Smith" ? "JOE" : "JANE";
+      const other = own === "JOE" ? "JANE" : "JOE";
+      for (const suffix of ["DEPTH_INSTRUCTION", "POST_HISTORY"]) {
+        assert(reply.includes(`${own}_${suffix}`), `${label}: keeps the current speaker's ${suffix}`);
+        assert(!reply.includes(`${other}_${suffix}`), `${label}: excludes the other speaker's ${suffix}`);
+      }
     }
   };
   const lastReply = async () => (await chats.listMessages(chat.id)).filter((m: any) => m.role === "assistant").at(-1)!;
@@ -150,6 +183,63 @@ try {
   const reported = { appliedChatPresetId: "deleted-profile", groupChatMode: "individual", groupResponseOrder: "smart" };
   await chats.patchMetadata(chat.id, reported);
   expectMode(normalizeGroupChatMode(reported.groupChatMode), await generate(), "reported chat");
+
+  // A named responder sees the other character's history labeled, not as an unlabeled user turn.
+  await chats.patchMetadata(chat.id, { groupResponseOrder: "manual" });
+  await chats.createMessage({
+    chatId: chat.id,
+    role: "assistant",
+    characterId: jane.id,
+    content: "Jane's earlier line.",
+  });
+  const [joeTurn] = await generate({ forCharacterId: joe.id });
+  assert(joeTurn!.includes("Jane Doe: Jane's earlier line."), "other-character history is labeled by default");
+  assert(joeTurn!.includes("<system_instruction>"), "converted system instructions retain their source label");
+  assert(joeTurn!.includes("@Jane Doe"), "the available character is offered as a separate handoff");
+
+  const preview = await app.inject({
+    method: "POST",
+    url: "/api/generate/dryRun",
+    payload: { chatId: chat.id, forCharacterId: joe.id, returnPrompt: true },
+  });
+  assert.equal(preview.statusCode, 200, preview.body);
+  const previewText = JSON.stringify(preview.json().prompt.messages);
+  assert(previewText.includes("This is Joe Smith's turn in a group roleplay."));
+  assert(previewText.includes("JOE_DEPTH_INSTRUCTION") && !previewText.includes("JANE_DEPTH_INSTRUCTION"));
+  assert(previewText.includes("Jane Doe: Jane's earlier line."));
+
+  await chats.patchMetadata(chat.id, { sceneStatus: "active", sceneSystemPrompt: "SCENE_SPECIFIC_INSTRUCTION" });
+  const [sceneTurn] = await generate({ forCharacterId: joe.id });
+  assert(sceneTurn!.includes("Each character has a separate turn"));
+  assert(sceneTurn!.includes("SCENE_SPECIFIC_INSTRUCTION"));
+  assert(!sceneTurn!.includes("Think about it first"), "individual scenes do not request extra planning");
+  const scenePreview = await app.inject({
+    method: "POST",
+    url: "/api/generate/dryRun",
+    payload: { chatId: chat.id, forCharacterId: joe.id, returnPrompt: true },
+  });
+  assert.equal(scenePreview.statusCode, 200, scenePreview.body);
+  const scenePreviewText = JSON.stringify(scenePreview.json().prompt.messages);
+  assert(scenePreviewText.includes("Each character has a separate turn"));
+  assert(scenePreviewText.includes("SCENE_SPECIFIC_INSTRUCTION"));
+  await chats.patchMetadata(chat.id, { sceneStatus: "concluded" });
+
+  // A mention invokes the other character separately and cannot re-invite a character who already spoke.
+  repliesToSend.push("@Jane Doe, your turn.", "@Joe Smith, back to you.");
+  const handoff = await generate({ forCharacterId: joe.id });
+  assert.equal(handoff.length, 2);
+  assert.equal(turn(handoff[0]!), "Joe Smith");
+  assert.equal(turn(handoff[1]!), "Jane Doe");
+  assert(!handoff[1]!.includes("To invite another available character"));
+
+  // Explicit opt-outs still work, and routing remains active even without the prompt hint.
+  await chats.patchMetadata(chat.id, { groupSpeakerNamesInHistory: false, groupTurnPromptEnabled: false });
+  repliesToSend.push("@Jane Doe, your turn.", "Jane answers again.");
+  const withoutHints = await generate({ forCharacterId: joe.id });
+  assert.equal(withoutHints.length, 2);
+  assert(!withoutHints[0]!.includes("<group_turn>"));
+  assert(!withoutHints[0]!.includes("Jane Doe: Jane's earlier line."));
+  assert(withoutHints[0]!.includes("JOE_DEPTH_INSTRUCTION") && !withoutHints[0]!.includes("JANE_DEPTH_INSTRUCTION"));
 } finally {
   await app.close();
   await new Promise<void>((done) => provider.close(() => done()));
