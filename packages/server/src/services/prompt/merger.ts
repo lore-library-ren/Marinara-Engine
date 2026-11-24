@@ -4,6 +4,7 @@
 import type { ChatMLMessage } from "@marinara-engine/shared";
 
 export function hasSamePromptAudience(first: ChatMLMessage | undefined, second: ChatMLMessage): boolean {
+  if ((first?.promptOwnerCharacterId ?? null) !== (second.promptOwnerCharacterId ?? null)) return false;
   if (first?.conversationStartForCharacterIds?.length || second.conversationStartForCharacterIds?.length) {
     return false;
   }
@@ -75,6 +76,7 @@ export function mergeAdjacentMessages(messages: ChatMLMessage[]): ChatMLMessage[
         ...(mergedContextKind ? { contextKind: mergedContextKind } : {}),
         name: current.name,
         ...(current.characterId ? { characterId: current.characterId } : {}),
+        ...(current.promptOwnerCharacterId ? { promptOwnerCharacterId: current.promptOwnerCharacterId } : {}),
         ...(current.hiddenFromAICharacterIds?.length
           ? { hiddenFromAICharacterIds: current.hiddenFromAICharacterIds }
           : {}),
@@ -117,6 +119,7 @@ export function squashLeadingSystemMessages(messages: ChatMLMessage[]): ChatMLMe
       role: "system",
       content: run.map((message) => message.content).join("\n\n"),
       ...(contextKinds.size === 1 ? { contextKind: [...contextKinds][0] } : {}),
+      ...(run[0]?.promptOwnerCharacterId ? { promptOwnerCharacterId: run[0].promptOwnerCharacterId } : {}),
       ...(run[0]?.hiddenFromAICharacterIds?.length
         ? { hiddenFromAICharacterIds: run[0].hiddenFromAICharacterIds }
         : {}),

@@ -49,6 +49,7 @@ export interface PromptMessage {
   role: "system" | "user" | "assistant";
   content: string;
   contextKind?: "prompt" | "history" | "injection";
+  promptOwnerCharacterId?: string;
   /** Optional name for multi-character */
   name?: string;
 }
@@ -123,7 +124,7 @@ export function getDepthInjectedEntries(activatedEntries: ActivatedEntry[]): Arr
  */
 export function injectAtDepth(
   messages: PromptMessage[],
-  depthEntries: Array<{ content: string; role: LorebookRole; depth: number }>,
+  depthEntries: Array<{ content: string; role: LorebookRole; depth: number; promptOwnerCharacterId?: string }>,
   options: InjectAtDepthOptions = {},
 ): PromptMessage[] {
   if (depthEntries.length === 0) return messages;
@@ -136,12 +137,21 @@ export function injectAtDepth(
   // Group entries by the final original-array insertion index. Computing
   // all targets before splicing keeps depth 0 anchored after the original
   // last message even when deeper entries are inserted earlier.
-  const byIndex = new Map<number, Array<{ content: string; role: LorebookRole; depth: number; order: number }>>();
+  const byIndex = new Map<
+    number,
+    Array<{ content: string; role: LorebookRole; depth: number; order: number; promptOwnerCharacterId?: string }>
+  >();
   for (const [order, entry] of depthEntries.entries()) {
     const depth = Number.isFinite(entry.depth) ? Math.max(0, Math.floor(entry.depth)) : 0;
     const insertionIndex = Math.max(minIndex, anchorIndex - depth);
     const list = byIndex.get(insertionIndex) ?? [];
-    list.push({ content: entry.content, role: entry.role, depth, order });
+    list.push({
+      content: entry.content,
+      role: entry.role,
+      depth,
+      order,
+      ...(entry.promptOwnerCharacterId ? { promptOwnerCharacterId: entry.promptOwnerCharacterId } : {}),
+    });
     byIndex.set(insertionIndex, list);
   }
 
@@ -155,6 +165,7 @@ export function injectAtDepth(
       role: e.role,
       content: e.content,
       contextKind: "injection",
+      ...(e.promptOwnerCharacterId ? { promptOwnerCharacterId: e.promptOwnerCharacterId } : {}),
     }));
 
     result.splice(insertionIndex, 0, ...toInsert);

@@ -7,6 +7,7 @@ export type GenerationPromptMessage = {
   content: string;
   contextKind?: "prompt" | "history" | "injection";
   characterId?: string | null;
+  promptOwnerCharacterId?: string;
   personaSnapshotName?: string | null;
   hiddenFromAICharacterIds?: string[];
   conversationStartForCharacterIds?: string[];
@@ -336,10 +337,14 @@ export function scopeIndividualGroupMessagesForTarget(
   transformHistory?: (messages: GenerationPromptMessage[]) => void,
 ): GenerationPromptMessage[] {
   const targetCharacter = characters.find((character) => character.id === targetCharacterId);
-  if (!targetCharacter && !transformHistory) return messages;
+  if (!targetCharacterId && !transformHistory) return messages;
   const otherCharacters = targetCharacter ? characters.filter((character) => character.id !== targetCharacterId) : [];
 
   const scoped = messages
+    .filter(
+      (message) =>
+        !targetCharacterId || !message.promptOwnerCharacterId || message.promptOwnerCharacterId === targetCharacterId,
+    )
     .map((message) => {
       let next: GenerationPromptMessage = { ...message };
       const isHistoryMessage =

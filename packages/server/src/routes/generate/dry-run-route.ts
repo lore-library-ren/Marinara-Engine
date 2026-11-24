@@ -141,6 +141,7 @@ import {
   appendReadableAttachmentsToContent,
   postProcessMessages,
   buildGenerationGuideInstruction,
+  buildRoleplayGroupTurnInstruction,
   createLocalSidecarGenerationConnection,
   dedupeLastMessageWrappers,
   extractFileAttachmentInputs,
@@ -193,6 +194,7 @@ import { resolveGameGmPromptTemplate } from "../../services/generation/game-gm-p
 
 import { injectCapabilityContexts } from "../../services/generation/capability-prompt-runtime.js";
 import { getCapabilityPromptContextPackageIds } from "../../services/capability-packages/capability-prompt-context.service.js";
+import { injectSceneContextMessages } from "../../services/generation/scene-context-runtime.js";
 
 type WrapFormat = "xml" | "markdown" | "none";
 type DryRunPromptMessage = {
@@ -203,6 +205,7 @@ type DryRunPromptMessage = {
   files?: Array<{ type: string; data: string; filename?: string }>;
   contextKind?: "prompt" | "history" | "injection";
   characterId?: string | null;
+  promptOwnerCharacterId?: string;
   personaSnapshotName?: string | null;
   hiddenFromAICharacterIds?: string[];
   conversationStartForCharacterIds?: string[];
@@ -1276,7 +1279,7 @@ export async function registerDryRunRoute(app: FastifyInstance) {
       characterIds.length > 1 &&
       chatMode !== "game" &&
       dryRunGroupChatMode === "individual" &&
-      (chatMode === "conversation" || chatMeta.groupSpeakerNamesInHistory === true);
+      (chatMode === "conversation" || chatMeta.groupSpeakerNamesInHistory !== false);
     if (shouldPrefixGroupHistorySpeakers && !deferGroupPromptRegex) {
       const characterNamesById = await resolveCharacterNameMap(allCharacterIds, (id) => chars.getById(id));
       mappedMessages = prefixGroupIndividualHistorySpeakers(mappedMessages, {
@@ -1908,6 +1911,17 @@ export async function registerDryRunRoute(app: FastifyInstance) {
       );
     }
 
+    if (chatMode === "roleplay" && chatMeta.sceneStatus === "active") {
+      injectSceneContextMessages({
+        messages: finalMessages,
+        chatMetadata: chatMeta,
+        charInfo: characterIds.map((id) => ({ name: historyMacroProfilesById.get(id)?.name ?? "Character" })),
+        personaName,
+        individualGroupTurns:
+          dryRunGroupChatMode === "individual" && chatMeta.groupTurnPromptEnabled !== false && !impersonate,
+      });
+    }
+
     // Optional injection: lorebooks (only for preset-less flows; presets handle lorebooks in the assembler)
     if (!usePromptParts && !effectivePresetId && resolvedInjectLorebook) {
       const activeLorebookIds: string[] = Array.isArray(chatMeta.activeLorebookIds)
@@ -2088,6 +2102,29 @@ export async function registerDryRunRoute(app: FastifyInstance) {
       finalMessages.push({
         role: "system",
         content: generationGuideInstruction,
+      });
+    }
+
+    // A target-specific preview shows the same individual turn guidance as generation.
+    if (
+      chatMode === "roleplay" &&
+      allCharacterIds.length > 1 &&
+      dryRunGroupChatMode === "individual" &&
+      promptTargetCharacterId &&
+      !impersonate &&
+      chatMeta.groupTurnPromptEnabled !== false
+    ) {
+      const name = historyMacroProfilesById.get(promptTargetCharacterId)?.name ?? "Character";
+      const inviteeNames = regenerateMessageId
+        ? []
+        : characterIds
+            .filter((id) => id !== promptTargetCharacterId)
+            .map((id) => historyMacroProfilesById.get(id)?.name)
+            .filter((value): value is string => Boolean(value));
+      finalMessages.push({
+        role: "system",
+        content: buildRoleplayGroupTurnInstruction(name, inviteeNames),
+        contextKind: "injection",
       });
     }
 
@@ -2285,11 +2322,21 @@ export async function registerDryRunRoute(app: FastifyInstance) {
       }));
 
     const prepareProviderMessages = (messages: ChatMessage[]): ChatMessage[] => {
-      return postProcessMessages(messages, {
-        ...parseStoredGenerationParameters(effectivePreset?.parameters),
-        ...connectionParams,
-        ...chatParams,
-      });
+      return postProcessMessages(
+        messages,
+        {
+          ...parseStoredGenerationParameters(effectivePreset?.parameters),
+          ...connectionParams,
+          ...chatParams,
+        },
+        {
+          labelSystemInstructions:
+            chatMode === "roleplay" &&
+            allCharacterIds.length > 1 &&
+            dryRunGroupChatMode === "individual" &&
+            !impersonate,
+        },
+      );
     };
 
     let advancedContext: Awaited<ReturnType<typeof prepareAdvancedMemoryContext>> | null = null;

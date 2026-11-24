@@ -100,7 +100,7 @@ In Roleplay **Individual** mode with **Smart** or **Manual** order, the picker's
 Two more toggles appear in **Individual** mode:
 
 - **Add Turn To Prompt** is on by default. It adds a short instruction naming which character should reply this turn.
-- **Name Prefix History** is off by default. It changes how past messages are labeled with speaker names before they are sent to the model. Leave it off unless a character keeps mixing up who said what.
+- **Name Prefix History** is on by default. It labels past messages with speaker names before they are sent to the model, helping characters distinguish each other's replies from the user's. Turn it off if you prefer the stored text without labels. Existing chats that explicitly turned it off keep that choice.
 
 ### Scenario Override
 
@@ -118,7 +118,7 @@ One note for reuse: the **Scenario Override** text is tied to this one chat. It 
 | **Color Dialogues** | Group Chat section, Merged mode | Off |
 | **Response Order** (Sequential / Smart / Manual) | Group Chat section, Individual mode | Sequential |
 | **Add Turn To Prompt** | Group Chat section, Individual mode | On |
-| **Name Prefix History** | Group Chat section, Individual mode | Off |
+| **Name Prefix History** | Group Chat section, Individual mode | On |
 | **Scenario Override** | Group Chat section | Empty (off) |
 
 Most of these settings are saved into settings profiles, so you can reuse them. The one exception is **Scenario Override**, which stays with the single chat.

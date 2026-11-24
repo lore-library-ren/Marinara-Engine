@@ -696,6 +696,7 @@ export type PromptDepthEntry = {
   content: string;
   role: "system" | "user" | "assistant";
   depth: number;
+  promptOwnerCharacterId?: string;
 };
 
 function parseCharacterData(raw: unknown): CharacterData | null {
@@ -963,7 +964,7 @@ export async function collectCharacterDepthPromptEntries(
     });
 
     if (content.trim()) {
-      entries.push({ content, role: depthPrompt.role, depth: depthPrompt.depth });
+      entries.push({ content, role: depthPrompt.role, depth: depthPrompt.depth, promptOwnerCharacterId: id });
     }
   }
 
@@ -1013,6 +1014,7 @@ export async function collectCharacterPostHistoryEntries(
         content: wrapContent(sanitizePromptLeaf(content, wrapFormat), label, wrapFormat),
         role: "user",
         depth: 0,
+        promptOwnerCharacterId: id,
       });
     }
   }

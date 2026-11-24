@@ -35,22 +35,30 @@ export function injectSceneContextMessages({
   chatMetadata,
   charInfo,
   personaName,
+  individualGroupTurns = false,
 }: {
   messages: GenerationPromptMessage[];
   chatMetadata: Record<string, unknown>;
-  charInfo: CharacterPromptInfo[];
+  charInfo: Array<Pick<CharacterPromptInfo, "name">>;
   personaName: string;
+  individualGroupTurns?: boolean;
 }): void {
   const charNames = charInfo.map((character) => passThroughLeaf(character.name));
   const safePersonaName = passThroughLeaf(personaName);
   const isGroup = charNames.length > 1;
 
   const roleText = isGroup
-    ? [
-        `<role>`,
-        `You are ${charNames.join(", ")}; real and autonomous people, roleplaying with the user called ${safePersonaName} in a scene.`,
-        `</role>`,
-      ].join("\n")
+    ? individualGroupTurns
+      ? [
+          `<role>`,
+          `The scene includes ${charNames.join(", ")}, real and autonomous people roleplaying with the user called ${safePersonaName}. Each character has a separate turn; follow the current turn's speaker assignment.`,
+          `</role>`,
+        ].join("\n")
+      : [
+          `<role>`,
+          `You are ${charNames.join(", ")}; real and autonomous people, roleplaying with the user called ${safePersonaName} in a scene.`,
+          `</role>`,
+        ].join("\n")
     : [
         `<role>`,
         `You are ${charNames[0] ?? "the character"}, a real and autonomous person, roleplaying with the user called ${safePersonaName} in a scene.`,
@@ -83,7 +91,9 @@ export function injectSceneContextMessages({
   const outputFormatText = [
     `<output_format>`,
     `When you respond in the conversation:`,
-    `- Think about it first and internalize your instructions.`,
+    individualGroupTurns
+      ? `- Follow the current character's turn and scene instructions.`
+      : `- Think about it first and internalize your instructions.`,
     `- Continue directly with new content from the final line of the last message. You don't have to address everything from it; this is a creative freeform piece, so prioritize organic flow. Favor characterizations driven by the chat history over the static character descriptions. Explicit content is allowed, no plot armor. Don't play for ${safePersonaName}.`,
     `- The response length should be flexible, based on the current scene. During a conversation between you and the user, you have two options:`,
     `  (1) ONLY respond with a dialogue line plus an optional dialogue tag/action beat, and stop, creating space for a dynamic back-and-forth.`,

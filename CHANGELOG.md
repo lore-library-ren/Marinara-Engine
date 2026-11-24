@@ -4,6 +4,10 @@ This file is the release-notes source of truth for Marinara Engine. Reuse these 
 
 ## [Unreleased]
 
+### Fixed
+
+- Individual group roleplay turns now identify the current speaker and handoffs clearly, keep each character's card instructions on their own turn, and label speaker history by default.
+
 ### Added
 
 - Assign provider-specific voices to personas in Text to Speech settings for Conversation and Roleplay message playback, preserving historical persona identity.
