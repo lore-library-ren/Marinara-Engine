@@ -181,3 +181,79 @@ export function useFitnessCampaignProgress(chatId: string) {
     api.post(`/fitness/chats/${chatId}/campaign`, input),
   );
 }
+
+// ── Setup: the campaign checkout's commands as fixed actions (server: fitness-setup.service) ──
+
+export interface FitnessSetupClass {
+  id: string;
+  name: string;
+  abilities: Record<string, number>;
+  skills: Record<string, string>;
+  saves: Record<string, string>;
+}
+
+/** A player file: the character a game is built from (content/player.example.json). */
+export interface FitnessPlayer {
+  name: string;
+  description?: string;
+  pronouns?: string;
+  race?: string;
+  class?: string;
+  abilities?: Record<string, number>;
+  skills?: string[];
+  saves?: string[];
+  carry?: string[];
+  gameName?: string;
+  connection?: string | null;
+  fitness?: boolean;
+}
+
+export interface FitnessSetupOptions {
+  configured: boolean;
+  contentDir: string | null;
+  dataDir: string | null;
+  built: boolean;
+  classes: FitnessSetupClass[];
+  races: string[];
+  abilities: string[];
+  skills: string[];
+  saves: string[];
+  items: string[];
+  players: Array<{ file: string; player: Partial<FitnessPlayer> }>;
+  running: string | null;
+  /** The open game's player as its card has it. */
+  current: { name: string; class?: string; race?: string; pronouns?: string } | null;
+}
+
+export type FitnessSetupAction =
+  | { action: "update-content" }
+  | { action: "new-game"; player: FitnessPlayer; file?: string }
+  | { action: "set-player"; chatId: string; player: FitnessPlayer; file?: string }
+  | { action: "set-race"; chatId: string; race: string }
+  | { action: "refresh-campaign"; chatId: string }
+  | { action: "backup-ledger" };
+
+export interface FitnessSetupResult {
+  ok: boolean;
+  command: string;
+  output: string;
+  chatId: string | null;
+}
+
+export function useFitnessSetup(chatId: string, enabled: boolean) {
+  return useQuery<FitnessSetupOptions>({
+    queryKey: ["fitness", "setup", chatId],
+    queryFn: () => api.get<FitnessSetupOptions>(`/fitness/setup?chatId=${encodeURIComponent(chatId)}`),
+    enabled,
+    retry: false,
+  });
+}
+
+/** Runs one setup action. Games, cards and lorebooks may all change, so every query reloads. */
+export function useFitnessSetupRun() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: FitnessSetupAction) => api.post<FitnessSetupResult>("/fitness/setup/run", input),
+    onSettled: () => qc.invalidateQueries(),
+  });
+}

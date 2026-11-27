@@ -3,8 +3,9 @@
 // committed actions that must not go through a narrated turn: manual check-ins, war-table
 // projects, workshop recipes and campaign progress. Results reach the Game Master as locked
 // facts on the next turn. Tabs: Today, War table (projects and the workshop), Companions,
-// Campaign and Journal; the last four read the campaign pack the installer stored on the game.
-import { useMemo, useState } from "react";
+// Campaign, Journal and Setup; the middle four read the campaign pack the installer stored on the
+// game, and Setup (GameFitnessSetup) runs the campaign checkout's commands without a terminal.
+import { lazy, Suspense, useMemo, useState } from "react";
 import { Check, Dumbbell, Loader2, RefreshCw, X } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation as useUiTranslation } from "react-i18next";
@@ -24,6 +25,10 @@ import {
   useFitnessTeam,
   useFitnessWarTable,
 } from "../../hooks/use-fitness";
+// Loaded on first use: it is seldom opened and keeps the game bundle within its size budget.
+const GameFitnessSetup = lazy(() =>
+  import("./GameFitnessSetup").then((module) => ({ default: module.GameFitnessSetup })),
+);
 
 interface Props {
   chatId: string;
@@ -39,8 +44,8 @@ interface Props {
   inventory: readonly GameInventoryStack[];
 }
 
-type Tab = "today" | "warTable" | "companions" | "campaign" | "journal";
-const TABS: Tab[] = ["today", "warTable", "companions", "campaign", "journal"];
+type Tab = "today" | "warTable" | "companions" | "campaign" | "journal" | "setup";
+const TABS: Tab[] = ["today", "warTable", "companions", "campaign", "journal", "setup"];
 
 const CATEGORIES: FitnessCategory[] = ["moved", "strength", "mobility", "meal", "hydration", "rest"];
 
@@ -157,16 +162,21 @@ export function GameFitnessPanel({ chatId, open, onClose, getLatestTurnId, onRet
             </div>
           )}
 
-          {data && !data.enabled && (
+          {data && !data.enabled && tab !== "setup" && (
             <div className={cn(SECTION, "space-y-3 text-xs text-white/70")}>
               <p>{localizeUi("ui.game.gamefitnesspanel.intro")}</p>
-              <button
-                className={BUTTON}
-                disabled={enable.isPending || !data.ledger.reachable}
-                onClick={() => enable.mutate(true, { onError: fail })}
-              >
-                {localizeUi("ui.game.gamefitnesspanel.enable")}
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  className={BUTTON}
+                  disabled={enable.isPending || !data.ledger.reachable}
+                  onClick={() => enable.mutate(true, { onError: fail })}
+                >
+                  {localizeUi("ui.game.gamefitnesspanel.enable")}
+                </button>
+                <button className={BUTTON} onClick={() => setTab("setup")}>
+                  {localizeUi("ui.game.gamefitnesspanel.tab.setup")}
+                </button>
+              </div>
             </div>
           )}
 
@@ -591,6 +601,18 @@ export function GameFitnessPanel({ chatId, open, onClose, getLatestTurnId, onRet
                 </>
               )}
             </div>
+          )}
+
+          {data && tab === "setup" && (
+            <Suspense
+              fallback={
+                <div className="flex justify-center p-6">
+                  <Loader2 className="animate-spin text-white/50" size={18} />
+                </div>
+              }
+            >
+              <GameFitnessSetup chatId={chatId} playerCard={data.playerCard} />
+            </Suspense>
           )}
 
           {data?.enabled && tab === "journal" && (
