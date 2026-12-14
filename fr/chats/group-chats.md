@@ -102,7 +102,7 @@ En Roleplay, avec le mode **Individual** et l'ordre **Smart** ou **Manual**, la 
 Deux autres interrupteurs apparaissent en mode **Individual** :
 
 - **Add Turn To Prompt** (ajouter le tour au prompt) est activé par défaut. Cette option ajoute une courte instruction précisant quel personnage doit répondre à ce tour.
-- **Name Prefix History** (préfixer l'historique par les noms) est désactivé par défaut. Cette option change la façon dont les messages passés sont étiquetés avec le nom de leur auteur avant d'être envoyés au modèle. Laisse-la désactivée, sauf si un personnage confond sans arrêt qui a dit quoi.
+- **Name Prefix History** (préfixer l'historique par les noms) est activé par défaut. Cette option ajoute le nom de l'auteur aux messages précédents avant leur envoi au modèle, afin de distinguer les réponses des personnages de celles de l'utilisateur. Désactive-la si tu préfères le texte enregistré sans étiquettes. Les chats existants conservent une désactivation explicite.
 
 ### Scenario Override
 
@@ -120,7 +120,7 @@ Une remarque pour la réutilisation : le texte de **Scenario Override** est lié
 | **Color Dialogues** | Section Group Chat, mode Merged | Off |
 | **Response Order** (Sequential / Smart / Manual) | Section Group Chat, mode Individual | Sequential |
 | **Add Turn To Prompt** | Section Group Chat, mode Individual | On |
-| **Name Prefix History** | Section Group Chat, mode Individual | Off |
+| **Name Prefix History** | Section Group Chat, mode Individual | On |
 | **Scenario Override** | Section Group Chat | Vide (désactivé) |
 
 La plupart de ces réglages sont enregistrés dans les profils de réglages, ce qui permet de les réutiliser. Seule exception : **Scenario Override**, qui reste attaché à un seul chat.

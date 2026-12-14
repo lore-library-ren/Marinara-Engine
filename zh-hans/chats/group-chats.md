@@ -103,7 +103,7 @@ Game Mode 里没有 **Characters** 这一节，它的队伍在别的地方管理
 **Individual** 模式下还会多出两个开关：
 
 - **Add Turn To Prompt**(把当前回合写进提示词) 默认开启，它会加一句简短的指令，点明这一轮该由哪个角色回复。
-- **Name Prefix History**(历史消息加姓名前缀) 默认关闭，它会改变历史消息发给模型之前标注发言人姓名的方式。除非某个角色总是搞混谁说了什么，否则保持关闭。
+- **Name Prefix History**(历史消息加姓名前缀) 默认开启。它会在历史消息发给模型之前标注发言人姓名，帮助区分角色回复和用户消息。如果希望使用不带姓名标记的原始消息，可以将其关闭。已有聊天中明确关闭的设置会保留。
 
 ### Scenario Override
 
@@ -121,7 +121,7 @@ Game Mode 里没有 **Characters** 这一节，它的队伍在别的地方管理
 | **Color Dialogues** | Group Chat 分区，Merged 模式 | Off |
 | **Response Order**(Sequential / Smart / Manual) | Group Chat 分区，Individual 模式 | Sequential |
 | **Add Turn To Prompt** | Group Chat 分区，Individual 模式 | On |
-| **Name Prefix History** | Group Chat 分区，Individual 模式 | Off |
+| **Name Prefix History** | Group Chat 分区，Individual 模式 | On |
 | **Scenario Override** | Group Chat 分区 | 留空（关闭） |
 
 这些设置大多会存进设置方案，可以反复使用。唯一的例外是 **Scenario Override**，它只留在单个聊天里。

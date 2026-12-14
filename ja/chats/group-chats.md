@@ -103,7 +103,7 @@ Roleplayの**Individual**モードで順序を**Smart**または**Manual**にす
 **Individual**モードでは、さらに2つのトグルが表示されます。
 
 - **Add Turn To Prompt**はデフォルトでオンです。そのターンにどのキャラクターが返信するかを示す短い指示を追加します。
-- **Name Prefix History**はデフォルトでオフです。過去のメッセージをモデルに送る前に、発言者名をどう付けるかを変えます。誰の発言かをキャラクターが取り違えるとき以外は、オフのままにします。
+- **Name Prefix History**はデフォルトでオンです。過去のメッセージをモデルに送る前に発言者名を付け、キャラクターの返信とユーザーの発言を区別しやすくします。名前のない保存済みテキストを使いたい場合はオフにできます。既存のチャットで明示的にオフにした設定は維持されます。
 
 ### Scenario Override
 
@@ -121,7 +121,7 @@ Roleplayの**Individual**モードで順序を**Smart**または**Manual**にす
 | **Color Dialogues** | Group Chatセクション、Mergedモード | Off |
 | **Response Order**(Sequential / Smart / Manual) | Group Chatセクション、Individualモード | Sequential |
 | **Add Turn To Prompt** | Group Chatセクション、Individualモード | On |
-| **Name Prefix History** | Group Chatセクション、Individualモード | Off |
+| **Name Prefix History** | Group Chatセクション、Individualモード | On |
 | **Scenario Override** | Group Chatセクション | 空(オフ) |
 
 これらの設定はほとんどが設定プロファイルに保存されるので、繰り返し使えます。例外は**Scenario Override**だけで、こちらはそのチャットに残ります。

@@ -103,7 +103,7 @@ Roleplay의 **Individual** 모드에서 순서가 **Smart** 또는 **Manual**이
 **Individual** 모드에서는 토글이 두 개 더 나타납니다.
 
 - **Add Turn To Prompt**(턴을 프롬프트에 추가)는 기본값이 켜짐입니다. 이번 턴에 답변할 캐릭터를 지정하는 짧은 지시를 프롬프트에 덧붙입니다.
-- **Name Prefix History**(이름 접두사 기록)는 기본값이 꺼짐입니다. 지난 메시지를 모델에 보내기 전에 발언자 이름을 어떻게 붙일지 바꿉니다. 캐릭터가 누가 무슨 말을 했는지 자꾸 헷갈릴 때가 아니면 꺼 두세요.
+- **Name Prefix History**(이름 접두사 기록)는 기본값이 켜짐입니다. 지난 메시지를 모델에 보내기 전에 발언자 이름을 붙여 캐릭터의 답변과 사용자의 메시지를 구분하기 쉽게 합니다. 이름표 없이 저장된 텍스트를 사용하려면 끄세요. 기존 채팅에서 명시적으로 끈 설정은 유지됩니다.
 
 ### Scenario Override
 
@@ -121,7 +121,7 @@ Roleplay의 **Individual** 모드에서 순서가 **Smart** 또는 **Manual**이
 | **Color Dialogues** | Group Chat 섹션, Merged 모드 | Off |
 | **Response Order** (Sequential / Smart / Manual) | Group Chat 섹션, Individual 모드 | Sequential |
 | **Add Turn To Prompt** | Group Chat 섹션, Individual 모드 | On |
-| **Name Prefix History** | Group Chat 섹션, Individual 모드 | Off |
+| **Name Prefix History** | Group Chat 섹션, Individual 모드 | On |
 | **Scenario Override** | Group Chat 섹션 | 비어 있음(꺼짐) |
 
 이 설정들은 대부분 설정 프로필에 저장되므로 다시 쓸 수 있습니다. 예외는 **Scenario Override** 하나뿐이며, 이 값은 해당 채팅에만 남습니다.

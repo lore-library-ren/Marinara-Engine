@@ -102,7 +102,7 @@ In Roleplay mit **Individual** und der Reihenfolge **Smart** oder **Manual** hei
 Im Modus **Individual** kommen zwei weitere Schalter dazu:
 
 - **Add Turn To Prompt** ist standardmäßig an. Der Schalter ergänzt eine kurze Anweisung, die den Charakter für diesen Zug benennt.
-- **Name Prefix History** ist standardmäßig aus. Der Schalter ändert, wie vergangene Nachrichten vor dem Versand ans Modell mit Sprechernamen versehen werden. Lass ihn aus, solange kein Charakter durcheinanderbringt, wer was gesagt hat.
+- **Name Prefix History** ist standardmäßig an. Vergangene Nachrichten erhalten vor dem Versand ans Modell Sprechernamen, damit die Antworten der Charaktere von denen des Benutzers unterscheidbar sind. Schalte die Option aus, wenn du den gespeicherten Text ohne Namen bevorzugst. Bei bestehenden Chats bleibt eine ausdrücklich deaktivierte Einstellung erhalten.
 
 ### Scenario Override
 
@@ -120,7 +120,7 @@ Ein Hinweis zur Wiederverwendung: Der Text in **Scenario Override** hängt an ge
 | **Color Dialogues** | Abschnitt Group Chat, Modus Merged | Off |
 | **Response Order** (Sequential / Smart / Manual) | Abschnitt Group Chat, Modus Individual | Sequential |
 | **Add Turn To Prompt** | Abschnitt Group Chat, Modus Individual | On |
-| **Name Prefix History** | Abschnitt Group Chat, Modus Individual | Off |
+| **Name Prefix History** | Abschnitt Group Chat, Modus Individual | On |
 | **Scenario Override** | Abschnitt Group Chat | Leer (aus) |
 
 Die meisten dieser Einstellungen landen in den Einstellungsprofilen und lassen sich so wiederverwenden. Die einzige Ausnahme ist **Scenario Override**: Sie bleibt beim einzelnen Chat.

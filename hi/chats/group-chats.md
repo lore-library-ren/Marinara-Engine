@@ -102,7 +102,7 @@ Roleplay के **Individual** मोड में **Smart** या **Manual** �
 **Individual** मोड में दो टॉगल और आते हैं:
 
 - **Add Turn To Prompt** डिफ़ॉल्ट रूप से चालू रहता है। यह प्रॉम्प्ट में एक छोटा निर्देश जोड़ देता है जिसमें बताया जाता है कि इस बार किस कैरेक्टर को जवाब देना है।
-- **Name Prefix History** डिफ़ॉल्ट रूप से बंद रहता है। यह बदलता है कि मॉडल को भेजने से पहले पुराने संदेशों पर बोलने वाले का नाम कैसे लगाया जाए। इसे बंद ही रहने दें, जब तक कोई कैरेक्टर बार-बार यह न गड़बड़ाए कि किसने क्या कहा था।
+- **Name Prefix History** डिफ़ॉल्ट रूप से चालू रहता है। यह पुराने संदेशों को मॉडल को भेजने से पहले उन पर बोलने वाले का नाम लगाता है, ताकि कैरेक्टर के जवाब उपयोगकर्ता के संदेशों से अलग पहचाने जा सकें। बिना नाम वाले सहेजे गए टेक्स्ट के लिए इसे बंद करें। मौजूदा चैट में इसे स्पष्ट रूप से बंद किया गया हो तो वही विकल्प बना रहता है।
 
 ### Scenario Override
 
@@ -120,7 +120,7 @@ Roleplay के **Individual** मोड में **Smart** या **Manual** �
 | **Color Dialogues** | Group Chat सेक्शन, Merged मोड | Off |
 | **Response Order** (Sequential / Smart / Manual) | Group Chat सेक्शन, Individual मोड | Sequential |
 | **Add Turn To Prompt** | Group Chat सेक्शन, Individual मोड | On |
-| **Name Prefix History** | Group Chat सेक्शन, Individual मोड | Off |
+| **Name Prefix History** | Group Chat सेक्शन, Individual मोड | On |
 | **Scenario Override** | Group Chat सेक्शन | खाली (बंद) |
 
 इनमें से ज़्यादातर सेटिंग्स सेटिंग्स प्रोफ़ाइल में सेव हो जाती हैं, इसलिए इन्हें दोबारा इस्तेमाल कर सकते हैं। अपवाद सिर्फ़ **Scenario Override** है, जो उसी एक चैट के साथ रहता है।
